@@ -1,0 +1,701 @@
+// ─────────────────────────────────────────────────────────────
+// MedLearn 2.0 — Prisma Relational Schema (IMP-First Architecture)
+// Database: PostgreSQL (+ pgvector extension for RAG embeddings)
+// ─────────────────────────────────────────────────────────────
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions", "fullTextSearchPostgres"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+  extensions = [vector]
+}
+
+// ── Enums ────────────────────────────────────────────────────
+
+enum UserRole {
+  STUDENT
+  FACULTY
+  ADMIN
+}
+
+enum SubjectSlug {
+  PATHOLOGY
+  PHARMACOLOGY
+  MICROBIOLOGY
+}
+
+enum SourceOrigin {
+  IMP_CORE
+  TEXTBOOK_EXTENDED
+  SUPPLEMENTARY_UPDATED
+}
+
+enum ImpPriorityStatus {
+  VERIFIED_STARS
+  PENDING_REVIEW
+  UNMARKED
+  NOT_IMP
+}
+
+enum MappingStatus {
+  MAPPED
+  PENDING_ACADEMIC_REVIEW
+  UNMAPPED
+}
+
+enum ContentStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+}
+
+enum ReferenceType {
+  PRIMARY_IMP
+  TEXTBOOK
+  EXTERNAL_UPDATED
+}
+
+enum DifficultyLevel {
+  FOUNDATION
+  INTERMEDIATE
+  EXAM_HARD
+}
+
+enum QuestionType {
+  MCQ
+  SAQ
+  LAQ
+  CLINICAL_SCENARIO
+  VIVA
+  SPOTTER
+}
+
+enum RelationType {
+  CROSS_SUBJECT_DISEASE
+  CAUSATIVE_ORGANISM
+  DRUG_TREATMENT
+  PATHOGENESIS_LINK
+  DIAGNOSTIC_LINK
+  PREREQUISITE
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  NEEDS_REVISION
+}
+
+enum StudyTaskType {
+  CHAPTER
+  REVISION
+  QUIZ
+  PRACTICAL
+  CLINICAL_CASE
+}
+
+// ── Authentication & Users ───────────────────────────────────
+
+model User {
+  id                 String    @id @default(cuid())
+  name               String?
+  email              String    @unique
+  emailVerified      DateTime?
+  passwordHash       String?
+  image              String?
+  role               UserRole  @default(STUDENT)
+  college            String?   @default("BMC Government Medical College")
+  academicYear       String?   @default("MBBS Phase II")
+  dailyTargetMinutes Int       @default(90)
+  examTargetDate     DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  accounts           Account[]
+  sessions           Session[]
+  learningProgress   LearningProgress[]
+  studySessions      StudySession[]
+  quizAttempts       QuizAttempt[]
+  practicalAttempts  PracticalAttempt[]
+  caseAttempts       CaseAttempt[]
+  revisionSchedules  RevisionSchedule[]
+  bookmarks          Bookmark[]
+  studyPlans         StudyPlan[]
+  aiConversations    AIConversation[]
+  verifiedImpTopics  ImportantTopic[]   @relation("ImpVerifier")
+  contentRevisions   ContentRevisionLog[]
+
+  @@index([role])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ── Academic Hierarchy (IMP-First Core) ──────────────────────
+
+model Subject {
+  id          String      @id @default(cuid())
+  slug        SubjectSlug @unique
+  code        String      @unique
+  name        String
+  description String
+  accentColor String
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  units          Unit[]
+  practicals     Practical[]
+  clinicalCases  ClinicalCase[] @relation("PrimarySubjectCases")
+  questions      Question[]
+  importantTopics ImportantTopic[]
+}
+
+model Unit {
+  id           String       @id @default(cuid())
+  subjectId    String
+  slug         String
+  title        String
+  description  String?
+  sourceOrigin SourceOrigin @default(IMP_CORE)
+  sortOrder    Int          @default(0)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  subject  Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  chapters Chapter[]
+
+  @@unique([subjectId, slug])
+  @@index([subjectId, sourceOrigin])
+}
+
+model Chapter {
+  id              String       @id @default(cuid())
+  unitId          String
+  slug            String
+  title           String
+  summary         String?
+  textbookRef     String?
+  sourceOrigin    SourceOrigin @default(IMP_CORE)
+  status          ContentStatus @default(DRAFT)
+  sortOrder       Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  unit   Unit    @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  topics Topic[]
+
+  @@unique([unitId, slug])
+  @@index([unitId, status])
+}
+
+model Topic {
+  id                String            @id @default(cuid())
+  chapterId         String
+  slug              String
+  title             String
+  originalImpName   String?
+  summary           String?
+  sourceOrigin      SourceOrigin      @default(IMP_CORE)
+  impPriorityStars  Int?
+  impPriorityStatus ImpPriorityStatus @default(PENDING_REVIEW)
+  mappingStatus     MappingStatus     @default(PENDING_ACADEMIC_REVIEW)
+  reviewStatus      ContentStatus     @default(DRAFT)
+  hasDiagrams       Boolean           @default(false)
+  hasPracticals     Boolean           @default(false)
+  hasQuestions      Boolean           @default(false)
+  estimatedMinutes  Int               @default(25)
+  sortOrder         Int               @default(0)
+  publishedAt       DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  chapter           Chapter              @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  sections          TopicSection[]
+  sourceReferences  SourceReference[]
+  importantTopic    ImportantTopic?
+  diagrams          Diagram[]
+  questions         Question[]
+  flashcards        Flashcard[]
+  practicals        Practical[]
+  clinicalCases     ClinicalCaseTopic[]
+  progress          LearningProgress[]
+  bookmarks         Bookmark[]
+  revisionSchedules RevisionSchedule[]
+  outgoingRelations TopicRelation[]      @relation("SourceTopic")
+  incomingRelations TopicRelation[]      @relation("TargetTopic")
+  embeddings        ContentEmbedding[]
+  contentRevisions  ContentRevisionLog[]
+
+  @@unique([chapterId, slug])
+  @@index([chapterId, sourceOrigin, reviewStatus])
+  @@index([impPriorityStars, impPriorityStatus])
+  @@index([mappingStatus])
+}
+
+model TopicSection {
+  id           String        @id @default(cuid())
+  topicId      String
+  sectionKey   String
+  heading      String
+  contentMd    String        @db.Text
+  sourceOrigin SourceOrigin  @default(IMP_CORE)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, sectionKey])
+  @@index([topicId, sortOrder])
+}
+
+model ImportantTopic {
+  id                String            @id @default(cuid())
+  subjectId         String
+  topicId           String?           @unique
+  sourceDocument    String
+  rawHeading        String
+  normalizedTitle   String
+  sectionLabel      String?
+  starCount         Int?
+  priorityStatus    ImpPriorityStatus @default(PENDING_REVIEW)
+  extractionPage    Int?
+  mappingNotes      String?
+  requiresReview    Boolean           @default(true)
+  verifiedByUserId  String?
+  verifiedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  subject    Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic      Topic?  @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  verifiedBy User?   @relation("ImpVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([subjectId, priorityStatus])
+  @@index([requiresReview])
+}
+
+model SourceReference {
+  id               String        @id @default(cuid())
+  topicId          String
+  referenceType    ReferenceType @default(TEXTBOOK)
+  bookTitle        String
+  edition          String?
+  chapterLabel     String?
+  topicLabel       String?
+  pageNumber       Int?
+  isPageVerified   Boolean       @default(false)
+  isOutdatedFlag   Boolean       @default(false)
+  outdatedNote     String?
+  externalUrl      String?
+  createdAt        DateTime      @default(now())
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId, referenceType])
+}
+
+model TopicRelation {
+  id            String       @id @default(cuid())
+  sourceTopicId String
+  targetTopicId String
+  relationType  RelationType
+  description   String?
+  createdAt     DateTime     @default(now())
+
+  sourceTopic Topic @relation("SourceTopic", fields: [sourceTopicId], references: [id], onDelete: Cascade)
+  targetTopic Topic @relation("TargetTopic", fields: [targetTopicId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceTopicId, targetTopicId, relationType])
+  @@index([sourceTopicId])
+  @@index([targetTopicId])
+}
+
+model Diagram {
+  id                String   @id @default(cuid())
+  topicId           String
+  title             String
+  caption           String?
+  diagramType       String   // "SVG_INTERACTIVE" | "MERMAID" | "LICENSED_IMAGE"
+  assetUrl          String?
+  markupData        String?  @db.Text
+  licenseInfo       String?
+  interactiveConfig Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
+}
+
+// ── Virtual Practical Laboratory ─────────────────────────────
+
+model Practical {
+  id                     String        @id @default(cuid())
+  subjectId              String
+  topicId                String?
+  slug                   String        @unique
+  title                  String
+  objective              String        @db.Text
+  introduction           String?       @db.Text
+  principle              String?       @db.Text
+  requirements           Json?
+  precautions            String?       @db.Text
+  interpretationGuide    String?       @db.Text
+  isVirtualSimulation    Boolean       @default(true)
+  status                 ContentStatus @default(DRAFT)
+  sortOrder              Int           @default(0)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  subject  Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic    Topic?             @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  steps    PracticalStep[]
+  attempts PracticalAttempt[]
+
+  @@index([subjectId, status])
+}
+
+model PracticalStep {
+  id               String  @id @default(cuid())
+  practicalId      String
+  stepNumber       Int
+  title            String
+  instruction      String  @db.Text
+  expectedAction   String?
+  observationNote  String? @db.Text
+  simulationConfig Json?
+
+  practical Practical @relation(fields: [practicalId], references: [id], onDelete: Cascade)
+
+  @@unique([practicalId, stepNumber])
+}
+
+// ── Clinical Case Studies (Cross-Subject) ────────────────────
+
+model ClinicalCase {
+  id                      String          @id @default(cuid())
+  primarySubjectId        String
+  slug                    String          @unique
+  title                   String
+  systemName              String
+  difficulty              DifficultyLevel @default(INTERMEDIATE)
+  patientProfile          Json            // fictional patient summary
+  chiefComplaints         String          @db.Text
+  historySummary          String          @db.Text
+  examinationFindings     Json?
+  labInvestigations       Json?
+  imagingFindings         String?         @db.Text
+  workflowPrompts         Json?           // 8-step interactive reasoning prompts
+  expertExplanation       String?         @db.Text
+  isEducationalSimulation Boolean         @default(true)
+  status                  ContentStatus   @default(DRAFT)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+
+  primarySubject Subject             @relation("PrimarySubjectCases", fields: [primarySubjectId], references: [id], onDelete: Cascade)
+  linkedTopics   ClinicalCaseTopic[]
+  attempts       CaseAttempt[]
+
+  @@index([primarySubjectId, systemName, difficulty])
+}
+
+model ClinicalCaseTopic {
+  caseId  String
+  topicId String
+
+  clinicalCase ClinicalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  topic        Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([caseId, topicId])
+}
+
+// ── Assessment & Question Bank ───────────────────────────────
+
+model Question {
+  id                 String          @id @default(cuid())
+  subjectId          String
+  topicId            String?
+  type               QuestionType
+  difficulty         DifficultyLevel @default(INTERMEDIATE)
+  stem               String          @db.Text
+  explanation        String          @db.Text
+  modelAnswerOutline String?         @db.Text
+  markingScheme      Json?
+  marks              Int             @default(1)
+  impPriorityStars   Int?
+  provenanceLabel    String          @default("MedLearn Original Practice")
+  provenanceVerified Boolean         @default(false)
+  status             ContentStatus   @default(DRAFT)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  subject Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topic   Topic?           @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  options QuestionOption[]
+  answers StudentAnswer[]
+
+  @@index([subjectId, type, difficulty, status])
+  @@index([topicId])
+}
+
+model QuestionOption {
+  id          String  @id @default(cuid())
+  questionId  String
+  label       String  // A, B, C, D, E
+  text        String  @db.Text
+  isCorrect   Boolean @default(false)
+  explanation String? @db.Text
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+}
+
+model Flashcard {
+  id        String          @id @default(cuid())
+  topicId   String
+  front     String          @db.Text
+  back      String          @db.Text
+  hint      String?
+  difficulty DifficultyLevel @default(FOUNDATION)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
+}
+
+// ── Student Progress & Activity (User-Isolated) ──────────────
+
+model LearningProgress {
+  id              String         @id @default(cuid())
+  userId          String
+  topicId         String
+  status          ProgressStatus @default(NOT_STARTED)
+  completionPct   Int            @default(0)
+  timeSpentSecs   Int            @default(0)
+  lastVisitedAt   DateTime       @default(now())
+  completedAt     DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+  @@index([userId, status])
+}
+
+model StudySession {
+  id           String   @id @default(cuid())
+  userId       String
+  startedAt    DateTime @default(now())
+  endedAt      DateTime?
+  durationSecs Int      @default(0)
+  activityType String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
+
+model QuizAttempt {
+  id             String    @id @default(cuid())
+  userId         String
+  mode           String    // "PRACTICE" | "MOCK_EXAM" | "TOPIC_QUIZ"
+  config         Json?
+  score          Float?
+  maxScore       Float?
+  durationSecs   Int?
+  startedAt      DateTime  @default(now())
+  submittedAt    DateTime?
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers StudentAnswer[]
+
+  @@index([userId, submittedAt])
+}
+
+model StudentAnswer {
+  id               String   @id @default(cuid())
+  quizAttemptId    String
+  questionId       String
+  selectedOptionId String?
+  writtenAnswer    String?  @db.Text
+  isCorrect        Boolean?
+  markedForReview  Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  quizAttempt QuizAttempt @relation(fields: [quizAttemptId], references: [id], onDelete: Cascade)
+  question    Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([quizAttemptId, questionId])
+}
+
+model PracticalAttempt {
+  id             String    @id @default(cuid())
+  userId         String
+  practicalId    String
+  completedSteps Json
+  score          Float?
+  submittedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  practical Practical @relation(fields: [practicalId], references: [id], onDelete: Cascade)
+
+  @@index([userId, practicalId])
+}
+
+model CaseAttempt {
+  id           String    @id @default(cuid())
+  userId       String
+  caseId       String
+  responses    Json
+  score        Float?
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinicalCase ClinicalCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, caseId])
+}
+
+model RevisionSchedule {
+  id           String    @id @default(cuid())
+  userId       String
+  topicId      String
+  intervalDays Int       @default(1)
+  easeFactor   Float     @default(2.5)
+  repetitions  Int       @default(0)
+  nextDueAt    DateTime
+  lastReviewed DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+  @@index([userId, nextDueAt])
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  topicId   String
+  note      String?
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+  @@index([userId])
+}
+
+model StudyPlan {
+  id          String        @id @default(cuid())
+  userId      String
+  title       String
+  taskType    StudyTaskType
+  targetDate  DateTime
+  targetMins  Int           @default(30)
+  isCompleted Boolean       @default(false)
+  subjectSlug SubjectSlug?
+  topicId     String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, targetDate])
+}
+
+// ── AI Tutor (RAG + pgvector) ────────────────────────────────
+
+model ContentEmbedding {
+  id            String                      @id @default(cuid())
+  topicId       String
+  chunkText     String                      @db.Text
+  metadata      Json
+  sourceType    ReferenceType               @default(TEXTBOOK)
+  embedding     Unsupported("vector(1536)")?
+  createdAt     DateTime                    @default(now())
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
+}
+
+model AIConversation {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  messages  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+}
+
+// ── CMS Audit Log ────────────────────────────────────────────
+
+model ContentRevisionLog {
+  id        String        @id @default(cuid())
+  topicId   String
+  editorId  String
+  fromState ContentStatus?
+  toState   ContentStatus
+  summary   String
+  createdAt DateTime      @default(now())
+
+  topic  Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  editor User  @relation(fields: [editorId], references: [id], onDelete: Cascade)
+
+  @@index([topicId, createdAt])
+}
