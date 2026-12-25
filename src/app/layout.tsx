@@ -3,6 +3,7 @@ import { Inter, Playfair_Display, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/shared/theme-provider";
 import { AuthSessionProvider } from "@/components/shared/auth-session-provider";
+import { Analytics } from "@vercel/analytics/next";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -73,6 +74,7 @@ export default function RootLayout({
         <AuthSessionProvider>
           <ThemeProvider>{children}</ThemeProvider>
         </AuthSessionProvider>
+        <Analytics />
       </body>
     </html>
   );
