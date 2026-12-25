@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TopicConceptStudio } from "@/components/learning/topic-concept-studio";
 import { TopicActionButtons } from "@/components/learning/topic-action-buttons";
+import { TopicStudyTimer } from "@/components/learning/topic-study-timer";
 import { getInteractiveLinksForTopic } from "@/lib/topic-studio-links";
 import {
   getTopicStudioModule,
@@ -94,7 +95,10 @@ export function TopicLessonLayout({
           </Badge>
         </div>
 
-        <TopicActionButtons topicId={topic.id} />
+        <div className="flex flex-wrap items-center gap-2">
+          <TopicStudyTimer key={topic.id} topicId={topic.id} />
+          <TopicActionButtons topicId={topic.id} />
+        </div>
       </div>
 
       {/* 3-Column Learning Layout (stacks cleanly on mobile/tablet) */}

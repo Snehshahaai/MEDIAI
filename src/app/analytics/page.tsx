@@ -1,346 +1,402 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { unstable_cache } from "next/cache";
+import { redirect } from "next/navigation";
 import {
+  Clock,
+  Repeat2,
+  Flame,
+  Award,
+  Target,
+  TrendingUp,
+  AlertTriangle,
+  CheckCircle2,
+  ArrowRight,
   BarChart3,
   BookOpen,
-  ClipboardCheck,
-  Info,
-  Layers,
-  Stethoscope,
-  RefreshCcw,
-  CalendarCheck,
-  ArrowRight,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { LiveCoverageBar } from "@/components/analytics/live-coverage-bar";
+import {
+  WeeklyStudyChart,
+  ExamScoreTrendChart,
+} from "@/components/analytics/study-analytics-charts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { auth } from "@/lib/auth";
-import { prisma, isDatabaseConfigured } from "@/lib/prisma";
-import { ACADEMIC_CACHE_TAG, getImpCoverageSummary } from "@/services/content-service";
-import { getQuestionBankSummary } from "@/services/exam-service";
-import type { SubjectKey } from "@/types/academic";
+import {
+  getStudentAnalyticsReport,
+  formatStudyDuration,
+} from "@/services/progress-analytics-service";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Progress Analytics",
   description:
-    "Live IMP curriculum coverage, question bank statistics, and real per-user learning progress backed by Supabase PostgreSQL.",
-};
-
-interface UserTelemetry {
-  topicsTracked: number;
-  topicsCompleted: number;
-  totalMinutes: number;
-  quizAttempts: number;
-  avgQuizPct: number | null;
-  caseAttempts: number;
-  revisionsDue: number;
-  revisionsTotal: number;
-  studyTasksDone: number;
-  studyTasksTotal: number;
-}
-
-const getPublishedFlashcardCount = unstable_cache(
-  async (): Promise<number> => {
-    if (!isDatabaseConfigured()) return 0;
-    try {
-      return await prisma.flashcard.count({
-        where: { topic: { reviewStatus: "PUBLISHED" } },
-      });
-    } catch {
-      return 0;
-    }
-  },
-  ["published-flashcard-count-v1"],
-  { revalidate: 300, tags: [ACADEMIC_CACHE_TAG] }
-);
-
-const SUBJECT_ENUM_MAP: Record<SubjectKey, "PATHOLOGY" | "PHARMACOLOGY" | "MICROBIOLOGY"> = {
-  pathology: "PATHOLOGY",
-  pharmacology: "PHARMACOLOGY",
-  microbiology: "MICROBIOLOGY",
+    "Deep analysis of your daily study hours, revisions completed, subject completion ETA, exam marks trend, and weak vs strong topics.",
 };
 
 export default async function AnalyticsPage() {
-  const [session, coverageResult, bankSummary, flashcardCount] = await Promise.all([
-    auth(),
-    getImpCoverageSummary(),
-    getQuestionBankSummary(),
-    getPublishedFlashcardCount(),
-  ]);
-
+  const session = await auth();
   const userId = session?.user?.id;
-  const isAuthenticated = Boolean(userId);
-
-  let telemetry: UserTelemetry | null = null;
-  let telemetryError = false;
-
-  if (userId && isDatabaseConfigured()) {
-    try {
-      const [progressRows, quizRows, caseAttempts, revisionRows, studyRows] = await Promise.all([
-        prisma.$queryRaw<
-          { tracked: bigint; completed: bigint; total_secs: bigint }[]
-        >`
-          SELECT
-            COUNT(*) AS tracked,
-            COUNT(*) FILTER (WHERE status = 'COMPLETED') AS completed,
-            COALESCE(SUM("timeSpentSecs"), 0) AS total_secs
-          FROM "LearningProgress"
-          WHERE "userId" = ${userId}
-        `,
-        prisma.$queryRaw<{ attempts: bigint; avg_pct: number | null }[]>`
-          SELECT
-            COUNT(*) AS attempts,
-            AVG((score / "maxScore") * 100.0) AS avg_pct
-          FROM "QuizAttempt"
-          WHERE "userId" = ${userId}
-            AND "submittedAt" IS NOT NULL
-            AND score IS NOT NULL
-            AND "maxScore" > 0
-        `,
-        prisma.caseAttempt.count({ where: { userId } }),
-        prisma.$queryRaw<{ due: bigint; total: bigint }[]>`
-          SELECT
-            COUNT(*) FILTER (WHERE "nextDueAt" <= NOW()) AS due,
-            COUNT(*) AS total
-          FROM "RevisionSchedule"
-          WHERE "userId" = ${userId}
-        `,
-        prisma.$queryRaw<{ done: bigint; total: bigint }[]>`
-          SELECT
-            COUNT(*) FILTER (WHERE "isCompleted" = true) AS done,
-            COUNT(*) AS total
-          FROM "StudyPlan"
-          WHERE "userId" = ${userId}
-        `,
-      ]);
-
-      const p = progressRows[0];
-      const q = quizRows[0];
-      const r = revisionRows[0];
-      const s = studyRows[0];
-
-      telemetry = {
-        topicsTracked: Number(p?.tracked ?? 0),
-        topicsCompleted: Number(p?.completed ?? 0),
-        totalMinutes: Math.round(Number(p?.total_secs ?? 0) / 60),
-        quizAttempts: Number(q?.attempts ?? 0),
-        avgQuizPct: q?.avg_pct !== null && q?.avg_pct !== undefined ? Math.round(Number(q.avg_pct)) : null,
-        caseAttempts,
-        revisionsDue: Number(r?.due ?? 0),
-        revisionsTotal: Number(r?.total ?? 0),
-        studyTasksDone: Number(s?.done ?? 0),
-        studyTasksTotal: Number(s?.total ?? 0),
-      };
-    } catch (err) {
-      console.error("[analytics] failed to load user telemetry:", err);
-      telemetryError = true;
-    }
+  if (!userId) {
+    redirect("/auth/login");
   }
 
-  const chartData = coverageResult.subjects.map((s) => ({
-    name: s.label,
-    totalExtracted: s.totalExtracted,
-    completedLessons: s.completedLessons,
-  }));
+  const report = await getStudentAnalyticsReport(userId).catch((err) => {
+    console.error("[analytics] failed to load report:", err);
+    return null;
+  });
 
-  const totalExtracted = coverageResult.subjects.reduce((sum, s) => sum + s.totalExtracted, 0);
-  const totalPublished = coverageResult.subjects.reduce((sum, s) => sum + s.completedLessons, 0);
-  const overallPublishedPct =
-    totalExtracted > 0 ? Math.round((totalPublished / totalExtracted) * 100) : 0;
-
-  const sourceBadge =
-    coverageResult.sourceMode === "POSTGRES_LIVE"
-      ? { label: "Live PostgreSQL", short: "Live DB", variant: "teal" as const }
-      : coverageResult.sourceMode === "EXTRACTED_MANIFESTS"
-        ? { label: "Manifest Fallback", short: "Manifest", variant: "warning" as const }
-        : { label: "Catalog Baseline", short: "Baseline", variant: "secondary" as const };
+  if (!report) {
+    return (
+      <AppShell
+        title="Progress Analytics"
+        subtitle="Real study hours, revision activity, exam marks, and subject completion forecasts."
+        breadcrumbs={[{ label: "Home", href: "/" }, { label: "Analytics" }]}
+      >
+        <Card>
+          <CardContent className="py-12 text-center text-sm text-[var(--color-ink-muted)]">
+            Analytics are temporarily unavailable. Please refresh shortly.
+          </CardContent>
+        </Card>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell
       title="Progress Analytics"
-      subtitle="Live IMP coverage and personal study telemetry computed strictly from Supabase PostgreSQL."
+      subtitle={`Personal learning analysis across ${report.overall.totalPublished} published IMP lessons · Daily goal: ${formatStudyDuration(report.dailyTargetMinutes)}/day.`}
       breadcrumbs={[{ label: "Home", href: "/" }, { label: "Analytics" }]}
     >
-      <div className="mb-6 flex items-start gap-3 rounded-xl border border-[var(--color-micro-border)] bg-[var(--color-teal-50)] p-4 text-xs leading-relaxed text-[var(--color-ink-secondary)]">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-teal-700)]" />
-        <p>
-          Every number on this page is queried from verified database records or labeled fallback
-          manifests. Personal metrics reflect only authenticated account activity — never
-          placeholder demo statistics.
-        </p>
-      </div>
-
-      {/* Live Curriculum KPI Strip */}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Top 6-Card Personal KPI Strip */}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
-          icon={BookOpen}
-          label="Published IMP Lessons"
-          value={`${totalPublished} / ${totalExtracted}`}
-          hint={`${overallPublishedPct}% of extracted IMP catalog`}
-        />
-        <KpiCard
-          icon={ClipboardCheck}
-          label="Question Bank"
-          value={String(bankSummary.total)}
-          hint={`${bankSummary.mcqCount} MCQs · ${bankSummary.saqCount} SAQ/LAQ`}
-        />
-        <KpiCard
-          icon={Layers}
-          label="Active Recall Flashcards"
-          value={String(flashcardCount)}
-          hint="Published SM-2 study cards"
+          icon={Clock}
+          label="Learned Today"
+          value={formatStudyDuration(report.todayMinutes)}
+          hint={`${Math.min(100, Math.round((report.todayMinutes / Math.max(1, report.dailyTargetMinutes)) * 100))}% of daily goal`}
         />
         <KpiCard
           icon={BarChart3}
-          label="Data Source Mode"
-          value={sourceBadge.short}
-          hint="Cached public catalog (5m TTL)"
+          label="This Week"
+          value={formatStudyDuration(report.weekMinutes)}
+          hint={`Total: ${formatStudyDuration(report.totalMinutes)}`}
+        />
+        <KpiCard
+          icon={Repeat2}
+          label="Revisions Today"
+          value={String(report.todayRevisionsDone)}
+          hint={`${report.revisionsDue} due right now`}
+        />
+        <KpiCard
+          icon={Flame}
+          label="Study Streak"
+          value={`${report.streakDays}d`}
+          hint="Consecutive active days"
+        />
+        <KpiCard
+          icon={Award}
+          label="Avg Exam Marks"
+          value={report.examSummary.avgPct !== null ? `${report.examSummary.avgPct}%` : "—"}
+          hint={
+            report.examSummary.bestPct !== null
+              ? `Best: ${report.examSummary.bestPct}% (${report.examSummary.attempts} taken)`
+              : "No exams yet"
+          }
+        />
+        <KpiCard
+          icon={Target}
+          label="Overall ETA"
+          value={`~${report.overall.estDaysToFinish}d`}
+          hint={`${formatStudyDuration(report.overall.remainingEstMinutes)} left`}
         />
       </div>
 
-      {/* Charts + Personal Telemetry */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-7">
+      {/* Charts Row */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+        <Card>
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <CardTitle className="flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-[var(--color-teal-700)]" />
-                  IMP Topics vs. Published Lessons
+                <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold">
+                  <Clock className="h-4 w-4 text-[var(--color-teal-600)]" />
+                  Daily Study Hours (Last 7 Days)
                 </CardTitle>
                 <CardDescription>
-                  Subject breakdown from the 3 uploaded BMC IMP documents
+                  Dashed line shows your {report.dailyTargetMinutes} min daily target
                 </CardDescription>
               </div>
-              <Badge variant={sourceBadge.variant}>{sourceBadge.label}</Badge>
+              <Badge variant="teal">{formatStudyDuration(report.weekMinutes)}</Badge>
             </div>
           </CardHeader>
           <CardContent>
-            <LiveCoverageBar data={chartData} />
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {coverageResult.subjects.map((sub) => {
-                const pct =
-                  sub.totalExtracted > 0
-                    ? Math.round((sub.completedLessons / sub.totalExtracted) * 100)
-                    : 0;
-                const qCount = bankSummary.bySubject[SUBJECT_ENUM_MAP[sub.subject]] ?? 0;
-                return (
-                  <div
-                    key={sub.subject}
-                    className="rounded-lg border border-[var(--color-border)] bg-[var(--color-canvas)] p-3"
-                  >
-                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--color-ink)]">
-                      <span>{sub.label}</span>
-                      <span>{pct}%</span>
-                    </div>
-                    <Progress value={pct} className="mt-2" />
-                    <p className="mt-1.5 text-[10px] text-[var(--color-ink-muted)]">
-                      {sub.completedLessons} published · {qCount} Qs
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+            <WeeklyStudyChart
+              data={report.weeklyTrend}
+              dailyTargetMinutes={report.dailyTargetMinutes}
+            />
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-5">
+        <Card>
           <CardHeader>
-            <CardTitle>Personal Performance Telemetry</CardTitle>
-            <CardDescription>
-              {isAuthenticated
-                ? "Verified activity recorded under your student account"
-                : "Sign in to record and view personal learning metrics"}
-            </CardDescription>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold">
+                  <TrendingUp className="h-4 w-4 text-[var(--color-teal-600)]" />
+                  Exam Score Trend
+                </CardTitle>
+                <CardDescription>
+                  Percentage score across your last {report.examSummary.trend.length} submitted exams
+                </CardDescription>
+              </div>
+              <Badge variant="outline">
+                {report.examSummary.attempts} Attempt{report.examSummary.attempts === 1 ? "" : "s"}
+              </Badge>
+            </div>
           </CardHeader>
           <CardContent>
-            {!isAuthenticated ? (
-              <div className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--color-border-strong)] bg-[var(--color-canvas)] p-6 text-center">
-                <p className="text-sm font-semibold text-[var(--color-ink)]">
-                  Sign in required
-                </p>
-                <p className="mt-1.5 max-w-xs text-xs text-[var(--color-ink-muted)]">
-                  Sign in to view your topic completion, SM-2 revisions, quiz accuracy,
-                  clinical case attempts, and daily study tasks.
-                </p>
-                <Link href="/auth/login" className="mt-4">
-                  <Button variant="primary" size="sm">
-                    Sign in
-                  </Button>
-                </Link>
-              </div>
-            ) : telemetryError || !telemetry ? (
-              <div className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-amber-300 bg-[var(--color-warning-soft)] p-6 text-center">
-                <p className="text-sm font-semibold text-[var(--color-ink)]">
-                  Personal Metrics Temporarily Unavailable
-                </p>
-                <p className="mt-1.5 max-w-xs text-xs text-[var(--color-ink-muted)]">
-                  We couldn&apos;t reach the database to load your personal activity. No placeholder
-                  numbers are shown — please refresh shortly.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <TelemetryRow
-                  icon={BookOpen}
-                  label="Topics Completed / Tracked"
-                  value={`${telemetry.topicsCompleted} / ${telemetry.topicsTracked}`}
-                  sub={`${telemetry.totalMinutes} min logged`}
-                />
-                <TelemetryRow
-                  icon={ClipboardCheck}
-                  label="Graded Quiz Attempts"
-                  value={String(telemetry.quizAttempts)}
-                  sub={
-                    telemetry.avgQuizPct !== null
-                      ? `Average score: ${telemetry.avgQuizPct}%`
-                      : "Complete a quiz in /examinations"
-                  }
-                />
-                <TelemetryRow
-                  icon={Stethoscope}
-                  label="Clinical Cases Attempted"
-                  value={String(telemetry.caseAttempts)}
-                  sub="Cross-subject simulations"
-                />
-                <TelemetryRow
-                  icon={RefreshCcw}
-                  label="Spaced Repetition Queue"
-                  value={`${telemetry.revisionsDue} due`}
-                  sub={`${telemetry.revisionsTotal} topics scheduled total`}
-                />
-                <TelemetryRow
-                  icon={CalendarCheck}
-                  label="Study Plan Tasks"
-                  value={`${telemetry.studyTasksDone} / ${telemetry.studyTasksTotal}`}
-                  sub="Completed in Study Planner"
-                />
-
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <Link href="/revision" className="flex-1">
-                    <Button variant="secondary" size="sm" className="w-full justify-between">
-                      Revision Centre
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </Link>
-                  <Link href="/dashboard#study-plan" className="flex-1">
-                    <Button variant="outline" size="sm" className="w-full justify-between">
-                      Study Planner
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </Link>
-                </div>
-              </div>
-            )}
+            <ExamScoreTrendChart data={report.examSummary.trend} />
           </CardContent>
         </Card>
       </div>
+
+      {/* Subject Progress & ETA Forecast Table */}
+      <Card className="mb-6">
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold">
+                <BookOpen className="h-4 w-4 text-[var(--color-teal-600)]" />
+                Subject Completion &amp; Time Forecast
+              </CardTitle>
+              <CardDescription>
+                Shows how much you have completed, time spent so far, and projected days left at {report.dailyTargetMinutes} min/day
+              </CardDescription>
+            </div>
+            <Link href="/profile">
+              <Button variant="outline" size="sm">
+                Adjust Daily Goal
+              </Button>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--color-border)] font-mono text-[10.5px] uppercase tracking-[0.07em] text-[var(--color-ink-muted)]">
+                  <th className="py-2.5 pr-4">Subject</th>
+                  <th className="py-2.5 px-3">Completed</th>
+                  <th className="py-2.5 px-3 w-44">Progress</th>
+                  <th className="py-2.5 px-3">Time Spent</th>
+                  <th className="py-2.5 px-3">Est. Time Left</th>
+                  <th className="py-2.5 pl-3">Projected Finish</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)] tabular-nums">
+                {report.subjects.map((s) => (
+                  <tr key={s.subject} className="hover:bg-[var(--color-canvas-alt)]/35">
+                    <td className="py-3.5 pr-4">
+                      <Link
+                        href={`/${s.subject}`}
+                        className="font-semibold text-[var(--color-ink)] hover:text-[var(--color-teal-600)]"
+                      >
+                        {s.name}
+                      </Link>
+                    </td>
+                    <td className="py-3.5 px-3 text-[var(--color-ink-secondary)]">
+                      {s.completedTopics} / {s.totalPublished}
+                      {s.inProgressTopics > 0 && (
+                        <span className="ml-1.5 text-[10.5px] text-[var(--color-ink-muted)]">
+                          ({s.inProgressTopics} active)
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <div className="flex items-center gap-2">
+                        <Progress value={s.completionPct} />
+                        <span className="font-mono text-[11px] font-semibold w-9 text-right">
+                          {s.completionPct}%
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-3 font-mono text-[var(--color-ink)]">
+                      {formatStudyDuration(s.minutesSpent)}
+                    </td>
+                    <td className="py-3.5 px-3 font-mono text-[var(--color-ink-secondary)]">
+                      {formatStudyDuration(s.remainingEstMinutes)}
+                    </td>
+                    <td className="py-3.5 pl-3">
+                      <Badge variant={s.estDaysToFinish === 0 ? "success" : "secondary"}>
+                        {s.estDaysToFinish === 0
+                          ? "Completed"
+                          : `~${s.estDaysToFinish} day${s.estDaysToFinish === 1 ? "" : "s"}`}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Weak vs Strong Topics + Recommendations */}
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 font-display text-base font-semibold">
+              <AlertTriangle className="h-4 w-4 text-[var(--color-warning)]" />
+              Needs Attention (Weak Topics)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {report.weakTopics.length === 0 ? (
+              <p className="text-xs text-[var(--color-ink-muted)]">
+                No weak topics flagged yet — take exams or rate flashcards to surface gaps.
+              </p>
+            ) : (
+              report.weakTopics.map((item) => (
+                <Link
+                  key={item.topicId}
+                  href={item.href}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas-alt)]/45 p-2.5 text-xs transition-colors hover:border-[var(--color-gold-200)]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[var(--color-ink)]">
+                      {item.title}
+                    </p>
+                    <p className="text-[10.5px] text-[var(--color-ink-muted)]">
+                      {item.subjectName} · {item.reason}
+                    </p>
+                  </div>
+                  <Badge variant="warning" className="shrink-0">
+                    {item.metricLabel}
+                  </Badge>
+                </Link>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 font-display text-base font-semibold">
+              <CheckCircle2 className="h-4 w-4 text-[var(--color-teal-600)]" />
+              Strong Completed Topics
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {report.strongTopics.length === 0 ? (
+              <p className="text-xs text-[var(--color-ink-muted)]">
+                Mark topics complete after studying to build your mastery list.
+              </p>
+            ) : (
+              report.strongTopics.map((item) => (
+                <Link
+                  key={item.topicId}
+                  href={item.href}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas-alt)]/45 p-2.5 text-xs transition-colors hover:border-[var(--color-gold-200)]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-[var(--color-ink)]">
+                      {item.title}
+                    </p>
+                    <p className="text-[10.5px] text-[var(--color-ink-muted)]">
+                      {item.subjectName}
+                    </p>
+                  </div>
+                  <Badge variant="teal" className="shrink-0">
+                    {item.metricLabel}
+                  </Badge>
+                </Link>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="font-display text-base font-semibold">
+              Recommended Next Actions
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            {report.recommendations.map((rec) => (
+              <p
+                key={rec}
+                className="flex items-start gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas-alt)]/45 p-2.5 text-xs leading-relaxed text-[var(--color-ink-secondary)]"
+              >
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-teal-500)]" />
+                <span>{rec}</span>
+              </p>
+            ))}
+            <Link href="/examinations" className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[var(--color-teal-600)] hover:underline">
+              Open Examination Centre
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Exam Marks Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-display text-lg font-semibold">
+            Recent Exam Marks History
+          </CardTitle>
+          <CardDescription>
+            Latest server-graded mock tests, topic quizzes, and practice sessions
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {report.examSummary.recent.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] p-6 text-center text-xs text-[var(--color-ink-muted)]">
+              No exam marks recorded yet. Start a timed mock test to track your scores over time.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[540px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] font-mono text-[10.5px] uppercase tracking-[0.07em] text-[var(--color-ink-muted)]">
+                    <th className="py-2 pr-3">Attempt</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Mode</th>
+                    <th className="py-2 px-3">Marks</th>
+                    <th className="py-2 pl-3">Percentage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)] tabular-nums">
+                  {report.examSummary.recent.map((row) => (
+                    <tr key={row.attemptId}>
+                      <td className="py-2.5 pr-3 font-mono font-semibold text-[var(--color-ink)]">
+                        {row.label}
+                      </td>
+                      <td className="py-2.5 px-3 text-[var(--color-ink-secondary)]">
+                        {row.dateLabel}
+                      </td>
+                      <td className="py-2.5 px-3">{row.mode}</td>
+                      <td className="py-2.5 px-3 font-mono">
+                        {row.score} / {row.maxScore}
+                      </td>
+                      <td className="py-2.5 pl-3">
+                        <Badge
+                          variant={row.pct >= 75 ? "success" : row.pct >= 50 ? "teal" : "warning"}
+                        >
+                          {row.pct}%
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </AppShell>
   );
 }
@@ -359,44 +415,17 @@ function KpiCard({
   return (
     <Card>
       <CardContent className="p-4">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--color-ink-muted)]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--color-ink-muted)]">
             {label}
           </span>
-          <Icon className="h-4 w-4 text-[var(--color-teal-700)]" />
+          <Icon className="h-4 w-4 shrink-0 text-[var(--color-teal-600)]" />
         </div>
-        <p className="mt-2 font-display text-2xl font-bold text-[var(--color-navy-900)] dark:text-white">
+        <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em] text-[var(--color-ink)] tabular-nums">
           {value}
         </p>
         <p className="mt-0.5 text-[11px] text-[var(--color-ink-muted)]">{hint}</p>
       </CardContent>
     </Card>
-  );
-}
-
-function TelemetryRow({
-  icon: Icon,
-  label,
-  value,
-  sub,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  sub: string;
-}) {
-  return (
-    <div className="flex items-center justify-between rounded-lg border border-[var(--color-border)] bg-[var(--color-canvas)] px-3.5 py-2.5">
-      <div className="flex items-center gap-2.5">
-        <Icon className="h-4 w-4 shrink-0 text-[var(--color-teal-700)]" />
-        <div>
-          <p className="text-xs font-medium text-[var(--color-ink)]">{label}</p>
-          <p className="text-[10px] text-[var(--color-ink-muted)]">{sub}</p>
-        </div>
-      </div>
-      <span className="font-display text-sm font-bold text-[var(--color-navy-900)] dark:text-white">
-        {value}
-      </span>
-    </div>
   );
 }

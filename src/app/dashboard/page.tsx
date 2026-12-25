@@ -12,31 +12,35 @@ import {
   Target,
   Flame,
   Info,
-  BookMarked,
+  Repeat2,
   FlaskConical,
   Stethoscope,
   ClipboardCheck,
-  AlertCircle,
+  Award,
+  TrendingUp,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
-import { SubjectUnitChart } from "@/components/dashboard/coverage-chart";
 import { StudyPlannerWidget } from "@/components/dashboard/study-planner-widget";
 import { BookmarksWidget } from "@/components/dashboard/bookmarks-widget";
+import { WeeklyStudyChart } from "@/components/analytics/study-analytics-charts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { SUBJECT_LIST } from "@/lib/academic-config";
-import { getImpCoverageSummary } from "@/services/content-service";
-import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { isDatabaseConfigured } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import {
+  getStudentAnalyticsReport,
+  formatStudyDuration,
+} from "@/services/progress-analytics-service";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Student Dashboard",
   description:
-    "Your personalised MBBS Second-Year dashboard covering Pathology, Pharmacology, Microbiology, IMP priorities, and study planning.",
+    "Track daily study hours, revisions completed, subject progress, estimated time to finish, exam marks, and study plans.",
 };
 
 const SUBJECT_ICONS = {
@@ -46,61 +50,27 @@ const SUBJECT_ICONS = {
 };
 
 export default async function DashboardPage() {
-  const [session, coverageResult] = await Promise.all([
-    auth(),
-    getImpCoverageSummary(),
-  ]);
-  const dbReady = isDatabaseConfigured();
-  const isAuthenticated = Boolean(session?.user?.id);
-  if (!isAuthenticated) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
     redirect("/auth/login");
   }
 
-  let userTrackedTopics = 0;
-  let userTimeMins = 0;
-  let userRevisionDue = 0;
-  let userMetricsError = false;
-  if (isAuthenticated && session?.user?.id && dbReady) {
-    try {
-      const [progressAgg, dueCount] = await Promise.all([
-        prisma.learningProgress.aggregate({
-          where: { userId: session.user.id },
-          _sum: { timeSpentSecs: true },
-          _count: { _all: true },
-        }),
-        prisma.revisionSchedule.count({
-          where: { userId: session.user.id, nextDueAt: { lte: new Date() } },
-        }),
-      ]);
-      userTrackedTopics = progressAgg._count._all;
-      userTimeMins = Math.round((progressAgg._sum.timeSpentSecs ?? 0) / 60);
-      userRevisionDue = dueCount;
-    } catch (err) {
-      console.error("[dashboard] failed to load user metrics:", err);
-      userMetricsError = true;
-    }
-  }
-
-  const coverageByKey = new Map(coverageResult.subjects.map((s) => [s.subject, s]));
-  const totalExtracted = coverageResult.subjects.reduce((a, s) => a + s.totalExtracted, 0);
-  const totalPublished = coverageResult.subjects.reduce((a, s) => a + s.completedLessons, 0);
-  const sourceHint =
-    coverageResult.sourceMode === "POSTGRES_LIVE"
-      ? "Live PostgreSQL catalog"
-      : coverageResult.sourceMode === "EXTRACTED_MANIFESTS"
-        ? "Extracted IMP manifest fallback"
-        : "Catalog baseline";
+  const dbReady = isDatabaseConfigured();
+  const report = dbReady
+    ? await getStudentAnalyticsReport(userId).catch((err) => {
+        console.error("[dashboard] analytics load failed:", err);
+        return null;
+      })
+    : null;
 
   const userName = session?.user?.name || "MBBS Explorer";
+  const subjectMap = new Map((report?.subjects ?? []).map((s) => [s.subject, s]));
 
   return (
     <AppShell
-      title={isAuthenticated ? `Welcome back, ${userName}` : "Student Dashboard"}
-      subtitle={
-        isAuthenticated
-          ? "Track your IMP-first progress, daily study plan, revision queue, and exam readiness."
-          : "Public preview dashboard — browse the full academic structure freely. Sign in to save personal progress and study plans."
-      }
+      title={`Welcome back, ${userName}`}
+      subtitle="Track your daily study hours, revisions completed today, subject completion ETA, and exam readiness."
       breadcrumbs={[{ label: "Home", href: "/" }, { label: "Dashboard" }]}
     >
       {!dbReady && (
@@ -112,98 +82,118 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {/* Welcome Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+      {/* Today's Real Learning Snapshot */}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard
-          icon={Target}
-          label="Published IMP Lessons"
-          value={`${totalPublished} / ${totalExtracted}`}
-          hint={sourceHint}
+          icon={Clock}
+          label="Learned Today"
+          value={report ? formatStudyDuration(report.todayMinutes) : "—"}
+          hint={
+            report
+              ? `Goal: ${formatStudyDuration(report.dailyTargetMinutes)}/day · ${formatStudyDuration(report.weekMinutes)} this week`
+              : "Unavailable"
+          }
+        />
+        <MetricCard
+          icon={Repeat2}
+          label="Revisions Today"
+          value={report ? String(report.todayRevisionsDone) : "—"}
+          hint={
+            report
+              ? `${report.revisionsDue} due now in queue`
+              : "Unavailable"
+          }
         />
         <MetricCard
           icon={Flame}
-          label="Revisions Due Today"
-          value={!isAuthenticated ? "—" : userMetricsError ? "Unavailable" : String(userRevisionDue)}
+          label="Study Streak"
+          value={report ? `${report.streakDays}d` : "—"}
+          hint="Consecutive active days"
+        />
+        <MetricCard
+          icon={Award}
+          label="Avg Exam Score"
+          value={report?.examSummary.avgPct !== null && report?.examSummary.avgPct !== undefined ? `${report.examSummary.avgPct}%` : "—"}
           hint={
-            !isAuthenticated
-              ? "Sign in to track"
-              : userMetricsError
-                ? "Database temporarily unavailable"
-                : "SM-2 spaced repetition"
+            report
+              ? `${report.examSummary.attempts} attempt${report.examSummary.attempts === 1 ? "" : "s"}`
+              : "Take your first exam"
           }
         />
         <MetricCard
-          icon={Clock}
-          label="Recorded Learning Time"
-          value={!isAuthenticated ? "—" : userMetricsError ? "Unavailable" : `${userTimeMins} min`}
+          icon={Target}
+          label="Est. Time Left"
+          value={report ? formatStudyDuration(report.overall.remainingEstMinutes) : "—"}
           hint={
-            !isAuthenticated
-              ? "Live PostgreSQL tracking"
-              : userMetricsError
-                ? "Database temporarily unavailable"
-                : `${userTrackedTopics} tracked topic${userTrackedTopics === 1 ? "" : "s"}`
+            report
+              ? `~${report.overall.estDaysToFinish} days at daily goal`
+              : "Based on daily target"
           }
-        />
-        <MetricCard
-          icon={BookMarked}
-          label="IMP-First Units"
-          value={String(SUBJECT_LIST.reduce((acc, s) => acc + s.units.length, 0))}
-          hint="Across 3 MBBS subjects"
         />
       </div>
 
-      {/* Subject Overview Cards */}
+      {/* Subject Overview with Real Completion %, Time Spent & ETA */}
       <div className="mb-6">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold tracking-tight text-[var(--color-ink)]">
-            Subject Overview (IMP-First)
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold tracking-tight text-[var(--color-ink)]">
+            Subject Progress &amp; Completion Forecast
           </h2>
           <Link
-            href="/resources#imp-coverage"
-            className="text-xs font-semibold text-[var(--color-teal-700)] hover:underline"
+            href="/analytics"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-teal-600)] hover:underline"
           >
-            View IMP Coverage Dashboard
+            Full Progress Analysis
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
           {SUBJECT_LIST.map((subject) => {
             const Icon = SUBJECT_ICONS[subject.key];
-            const coverage = coverageByKey.get(subject.key);
-            const total = coverage?.totalExtracted ?? 0;
-            const published = coverage?.completedLessons ?? 0;
-            const pct = total > 0 ? Math.round((published / total) * 100) : 0;
+            const stats = subjectMap.get(subject.key);
+            const completed = stats?.completedTopics ?? 0;
+            const total = stats?.totalPublished ?? 0;
+            const pct = stats?.completionPct ?? 0;
+            const spent = stats ? formatStudyDuration(stats.minutesSpent) : "0m";
+            const left = stats ? formatStudyDuration(stats.remainingEstMinutes) : "—";
+            const days = stats?.estDaysToFinish ?? 0;
+
             return (
               <Card key={subject.key} className="flex flex-col">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between">
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-lg border ${subject.borderClass} ${subject.softBgClass} ${subject.textAccentClass}`}
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl border ${subject.borderClass} ${subject.softBgClass} ${subject.textAccentClass}`}
                     >
                       <Icon className="h-4.5 w-4.5" />
                     </span>
-                    <Badge variant={subject.key}>{subject.units.length} Units</Badge>
+                    <Badge variant={subject.key}>{pct}% Done</Badge>
                   </div>
-                  <CardTitle className="mt-3 text-lg">{subject.name}</CardTitle>
+                  <CardTitle className="mt-3 font-display text-lg font-semibold">
+                    {subject.name}
+                  </CardTitle>
                   <CardDescription className="text-xs">
-                    {subject.primaryImpDoc}
+                    {completed} of {total} IMP lessons completed
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="mt-auto space-y-3">
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between text-xs">
-                      <span className="text-[var(--color-ink-muted)]">
-                        Published IMP lessons
-                      </span>
-                      <span className="font-semibold text-[var(--color-ink)]">
-                        {published} / {total}
-                      </span>
+                  <Progress value={pct} />
+                  <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas-alt)]/45 p-2.5 text-[11px] tabular-nums">
+                    <div>
+                      <p className="font-mono text-[9.5px] uppercase text-[var(--color-ink-muted)]">
+                        Spent
+                      </p>
+                      <p className="font-semibold text-[var(--color-ink)]">{spent}</p>
                     </div>
-                    <Progress value={pct} />
+                    <div>
+                      <p className="font-mono text-[9.5px] uppercase text-[var(--color-ink-muted)]">
+                        Remaining
+                      </p>
+                      <p className="font-semibold text-[var(--color-ink)]">
+                        {left} {days > 0 ? `(~${days}d)` : ""}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-[var(--color-ink-muted)]">
-                    {coverage?.statusNote ?? "Subject coverage unavailable."}
-                  </p>
                   <Link href={subject.href} className="block pt-1">
                     <Button variant="outline" size="sm" className="w-full justify-between">
                       Continue {subject.name}
@@ -219,113 +209,86 @@ export default async function DashboardPage() {
 
       {/* Main Split Grid */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Analytics & IMP Priority */}
+        {/* Left: Weekly Study Hours + Actionable Recommendations */}
         <div className="lg:col-span-7 space-y-6">
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle>Configured IMP-First Units by Subject</CardTitle>
+                  <CardTitle className="flex items-center gap-2 font-display text-lg font-semibold">
+                    <TrendingUp className="h-4 w-4 text-[var(--color-teal-600)]" />
+                    Last 7 Days Study Time
+                  </CardTitle>
                   <CardDescription>
-                    Structural syllabus blueprint organized around the three BMC GMC IMP documents
+                    Active minutes logged across lessons (dashed line = your{" "}
+                    {report?.dailyTargetMinutes ?? 90} min daily goal)
                   </CardDescription>
                 </div>
-                <Badge variant="secondary">Live Config</Badge>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <SubjectUnitChart />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Priority IMP Topics Queue</CardTitle>
-                <Badge
-                  variant={
-                    totalPublished > 0
-                      ? "success"
-                      : totalExtracted > 0
-                        ? "teal"
-                        : "warning"
-                  }
-                >
-                  <AlertCircle className="h-3 w-3" />
-                  {totalPublished > 0
-                    ? "Live Catalog"
-                    : totalExtracted > 0
-                      ? "Drafts Extracted"
-                      : "Catalog Ready"}
+                <Badge variant="teal">
+                  {report ? formatStudyDuration(report.totalMinutes) : "0m"} total
                 </Badge>
               </div>
-              <CardDescription>
-                Topics ranked by original star priority markings from the three uploaded IMP documents.
-              </CardDescription>
             </CardHeader>
             <CardContent>
-              {totalExtracted > 0 ? (
-                <div className="space-y-3">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {coverageResult.subjects.map((sub) => (
-                      <div
-                        key={sub.subject}
-                        className="rounded-lg border border-[var(--color-border)] bg-[var(--color-canvas)] p-3"
-                      >
-                        <p className="text-xs font-semibold text-[var(--color-ink)]">
-                          {sub.label}
-                        </p>
-                        <p className="mt-1 font-display text-lg font-bold text-[var(--color-ink)] tabular-nums">
-                          {sub.completedLessons}
-                          <span className="text-xs font-normal text-[var(--color-ink-muted)]">
-                            {" "}/ {sub.totalExtracted}
-                          </span>
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-[var(--color-ink-muted)]">
-                          {sub.pendingVerification} pending review
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Link href="/revision">
-                      <Button variant="secondary" size="sm">
-                        Open Revision Centre
-                      </Button>
-                    </Link>
-                    <Link href="/resources#imp-coverage">
-                      <Button variant="outline" size="sm">
-                        IMP Coverage Dashboard
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
+              {report ? (
+                <WeeklyStudyChart
+                  data={report.weeklyTrend}
+                  dailyTargetMinutes={report.dailyTargetMinutes}
+                />
               ) : (
-                <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-canvas)] p-6 text-center">
-                  <p className="text-sm font-semibold text-[var(--color-ink)]">
-                    No IMP topics indexed yet
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--color-ink-muted)] max-w-md mx-auto">
-                    Add authorised IMP and textbook PDFs inside the source repository to populate the live curriculum index.
-                  </p>
-                  <Link href="/resources#imp-coverage" className="mt-4 inline-block">
-                    <Button variant="secondary" size="sm">
-                      Open Academic Sources
-                    </Button>
-                  </Link>
+                <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-[var(--color-border-strong)] text-xs text-[var(--color-ink-muted)]">
+                  Start reading a lesson to see your daily study time here.
                 </div>
               )}
             </CardContent>
           </Card>
+
+          {report && report.recommendations.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="font-display text-lg font-semibold">
+                  Smart Study Insights
+                </CardTitle>
+                <CardDescription>
+                  Personalised next steps computed from your real progress, exams, and revisions.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {report.recommendations.map((rec) => (
+                  <div
+                    key={rec}
+                    className="flex items-start gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas-alt)]/45 p-3 text-xs leading-relaxed text-[var(--color-ink-secondary)]"
+                  >
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-teal-500)]" />
+                    <span>{rec}</span>
+                  </div>
+                ))}
+                <div className="pt-2 flex flex-wrap gap-2">
+                  <Link href="/analytics">
+                    <Button variant="primary" size="sm" className="rounded-xl">
+                      Open Full Progress Analysis
+                    </Button>
+                  </Link>
+                  <Link href="/revision">
+                    <Button variant="outline" size="sm" className="rounded-xl">
+                      Open Revision Queue ({report.revisionsDue})
+                    </Button>
+                  </Link>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
-        {/* Right: Study Plan, Bookmarks, Quick Studio */}
+        {/* Right: Study Plan, Bookmarks & Quick Studio */}
         <div className="lg:col-span-5 space-y-6">
           <Card id="study-plan">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <CalendarDays className="h-4 w-4 text-[var(--color-teal-700)]" />
-                <CardTitle>Today&apos;s Study Plan</CardTitle>
+                <CalendarDays className="h-4 w-4 text-[var(--color-teal-600)]" />
+                <CardTitle className="font-display text-lg font-semibold">
+                  Today&apos;s Study Plan
+                </CardTitle>
               </div>
               <CardDescription>
                 Planned chapters, revisions, quizzes, and virtual practicals
@@ -339,18 +302,17 @@ export default async function DashboardPage() {
           <Card id="bookmarks">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <Bookmark className="h-4 w-4 text-[var(--color-gold-600)]" />
-                <CardTitle>Bookmarks &amp; Quick Links</CardTitle>
+                <Bookmark className="h-4 w-4 text-[var(--color-teal-600)]" />
+                <CardTitle className="font-display text-lg font-semibold">
+                  Bookmarks &amp; Quick Links
+                </CardTitle>
               </div>
-              <CardDescription>
-                Your pinned IMP lessons plus direct links to practical labs &amp; exams
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <BookmarksWidget />
               <div className="space-y-2 border-t border-[var(--color-border)] pt-3">
                 {[
-                  { label: "3D Interactive Learning Studio", href: "/interactive?tool=cell3d", icon: Target },
+                  { label: "3D Interactive Learning Studio", href: "/interactive?tool=rbc3d", icon: Target },
                   { label: "Virtual Practical Laboratory", href: "/practicals", icon: FlaskConical },
                   { label: "Clinical Case Study Centre", href: "/clinical-cases", icon: Stethoscope },
                   { label: "Examination & Mistake Notebook", href: "/examinations", icon: ClipboardCheck },
@@ -363,7 +325,7 @@ export default async function DashboardPage() {
                       className="flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas-alt)]/55 px-3.5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-gold-200)] hover:bg-[var(--color-teal-50)]"
                     >
                       <span className="inline-flex items-center gap-2.5">
-                        <Icon className="h-4 w-4 text-[var(--color-teal-700)]" />
+                        <Icon className="h-4 w-4 text-[var(--color-teal-600)]" />
                         {item.label}
                       </span>
                       <ArrowRight className="h-4 w-4 text-[var(--color-ink-muted)]" />
@@ -392,17 +354,19 @@ function MetricCard({
 }) {
   return (
     <Card>
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[var(--color-ink-muted)]">
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--color-ink-muted)]">
             {label}
           </span>
-          <Icon className="h-4 w-4 text-[var(--color-teal-600)]" />
+          <Icon className="h-4 w-4 shrink-0 text-[var(--color-teal-600)]" />
         </div>
-        <p className="mt-2.5 font-display text-2xl font-bold tracking-[-0.03em] text-[var(--color-ink)] tabular-nums">
+        <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em] text-[var(--color-ink)] tabular-nums">
           {value}
         </p>
-        <p className="mt-1 text-[11px] text-[var(--color-ink-muted)]">{hint}</p>
+        <p className="mt-1 text-[11px] text-[var(--color-ink-muted)] leading-snug">
+          {hint}
+        </p>
       </CardContent>
     </Card>
   );
