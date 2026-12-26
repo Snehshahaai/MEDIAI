@@ -64,6 +64,7 @@ export function PublicNavbar() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 className={cn(
                   "rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors",
                   active
@@ -92,7 +93,7 @@ export function PublicNavbar() {
           >
             {isSignedIn ? "Profile" : "Sign in"}
           </Link>
-          <Link href="/dashboard">
+          <Link href="/dashboard" prefetch={false}>
             <Button variant="primary" size="sm" className="rounded-full h-9 px-4 text-[12.5px] font-bold">
               Start free
               <ArrowRight className="h-3.5 w-3.5" />

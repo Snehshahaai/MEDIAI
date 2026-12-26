@@ -28,7 +28,7 @@ const CAPABILITIES = [
   {
     icon: BookMarked,
     title: "IMP-First Curriculum",
-    desc: "Structured around primary MBBS Second-Year IMP documents and expanded with Nayak (4e), Katzung (14e), and Ananthanarayan & Paniker (7e).",
+    desc: "Structured around primary MBBS Second-Year IMP documents and expanded with Nayak (4e), KD Tripathi (10e), and Apurba S Sastry (3e).",
     href: "/pathology",
   },
   {

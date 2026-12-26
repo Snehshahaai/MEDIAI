@@ -108,7 +108,7 @@ export function HeroWorkspacePreview() {
             </div>
             {[
               { label: "1. Latest IMP Documents", desc: "Preserve original headings & verified star priority", badge: "PRIMARY" },
-              { label: "2. Standard Textbooks", desc: "Nayak (4e) · Katzung (14e) · Ananthanarayan (7e)", badge: "SUPPORTING" },
+              { label: "2. Standard Textbooks", desc: "Nayak (4e) · KD Tripathi (10e) · Apurba S Sastry (3e)", badge: "SUPPORTING" },
               { label: "3. Academic Verification", desc: "Unclear stars & page numbers are flagged—never guessed", badge: "REVIEW" },
             ].map((row) => (
               <div

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Microbiology — IMP-First Learning Module",
   description:
-    "General Microbiology, Immunology, Systemic Bacteriology, Virology, Mycology, Parasitology, and Clinical Microbiology.",
+    "General Microbiology, Immunology, Hospital Infection Control, and Systemic/Clinical Microbiology structured around Apurba S Sastry (3rd Edition).",
 };
 
 export default async function MicrobiologyPage() {

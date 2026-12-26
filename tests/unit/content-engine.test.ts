@@ -104,7 +104,9 @@ describe("IMP-to-textbook mapping engine", () => {
 describe("source filename allowlist security", () => {
   it("accepts only the 6 authorized PDF filenames and rejects path traversal", () => {
     expect(isAllowedSourceFilename("LATEST Pathology Imps_260901_120610.pdf")).toBe(true);
-    expect(isAllowedSourceFilename("Basic and Clinical Pharmacology 14th Edition (www.myuptodate.com).pdf")).toBe(true);
+    expect(isAllowedSourceFilename("KDT 10th edition (1).pdf")).toBe(true);
+    expect(isAllowedSourceFilename("Essentials of Microbiology by Apurba S Sastry.pdf")).toBe(true);
+    expect(isAllowedSourceFilename("Basic and Clinical Pharmacology 14th Edition (www.myuptodate.com).pdf")).toBe(false);
     expect(isAllowedSourceFilename("../.env.local")).toBe(false);
     expect(isAllowedSourceFilename("random-upload.pdf")).toBe(false);
   });

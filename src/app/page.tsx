@@ -36,7 +36,7 @@ const PLATFORM_PILLARS = [
     icon: BookMarked,
     title: "IMP-First Academic Core",
     description:
-      "Built directly around the three uploaded IMP documents first, then expanded with structured explanations from Nayak, Katzung, and Ananthanarayan & Paniker.",
+      "Built directly around the three uploaded IMP documents first, then expanded with structured explanations from Nayak, KD Tripathi, and Apurba S Sastry.",
   },
   {
     icon: Layers,
@@ -131,8 +131,8 @@ export default async function HomePage() {
 
                 <p className="mt-6 max-w-md text-[15.5px] leading-[1.65] text-[var(--color-ink-secondary)]">
                   One calm obsidian studio uniting Pathology, Pharmacology, and
-                  Microbiology. Built IMP-first around Nayak 4e, Katzung 14e,
-                  and Ananthanarayan 7e — with interactive 3D anatomy, virtual
+                  Microbiology. Built IMP-first around Nayak 4e, KDT 10e,
+                  and Apurba S Sastry 3e — with interactive 3D anatomy, virtual
                   labs, and server-graded exams.
                 </p>
 

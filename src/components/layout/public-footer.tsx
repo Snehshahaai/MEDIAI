@@ -75,7 +75,7 @@ export function PublicFooter() {
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} MedLearn 2.0. Free educational access.</p>
           <p>
-            Supporting references: Ramadas Nayak (4e) · Katzung (14e) · Ananthanarayan &amp; Paniker (7e)
+            Supporting references: Ramadas Nayak (4e) · KD Tripathi (10e) · Apurba S Sastry (3e)
           </p>
         </div>
       </div>

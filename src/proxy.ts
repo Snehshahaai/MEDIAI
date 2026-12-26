@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { getToken } from "next-auth/jwt";
 
 const PUBLIC_PAGE_PATHS = new Set(["/auth/login", "/auth/register"]);
 const PUBLIC_API_PREFIXES = ["/api/auth", "/api/health"];
@@ -18,11 +18,10 @@ function isStaticPath(pathname: string): boolean {
 }
 
 /**
- * Auth-first gate for MedLearn 2.0 (Next.js 16 Proxy convention).
- * - Public landing page (`/`) is accessible first so visitors see MedLearn 2.0 before signing in
- * - All app/learning routes redirect unauthenticated users to /auth/login?callbackUrl=<path>
- * - All protected /api/* routes return 401 JSON when unauthenticated
- * - Authenticated users visiting /auth/login or /auth/register go straight to /dashboard
+ * Fast, zero-DB auth gate for MedLearn 2.0 (Next.js 16 Proxy convention).
+ * Uses `getToken` (pure JWT verification, no Prisma/bcrypt import, zero DB round-trips)
+ * so redirects and API checks complete in < 1ms on Vercel serverless.
+ * Full session authorization (`auth()`) still runs inside protected API handlers and pages.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -31,14 +30,39 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (PUBLIC_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+  if (
+    PUBLIC_API_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    )
+  ) {
     return NextResponse.next();
   }
 
-  const session = await auth();
-  const isAuthenticated = Boolean(session?.user?.id);
+  const secret = process.env.AUTH_SECRET;
+  let token = null;
+  if (secret) {
+    const isHttps =
+      request.nextUrl.protocol === "https:" ||
+      request.headers.get("x-forwarded-proto") === "https";
+    token = await getToken({
+      req: request,
+      secret,
+      secureCookie: isHttps,
+      salt: isHttps ? "__Secure-authjs.session-token" : "authjs.session-token",
+    });
+    // Fallback check when local/reverse-proxy cookie name differs from forwarded proto
+    if (!token) {
+      token = await getToken({
+        req: request,
+        secret,
+        secureCookie: !isHttps,
+        salt: !isHttps ? "__Secure-authjs.session-token" : "authjs.session-token",
+      });
+    }
+  }
 
-  // Redirect already signed-in users away from login / register pages
+  const isAuthenticated = Boolean(token?.id || token?.sub);
+
   if (PUBLIC_PAGE_PATHS.has(pathname)) {
     if (isAuthenticated) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
@@ -46,7 +70,6 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Block unauthenticated API calls with 401 JSON
   if (pathname.startsWith("/api/")) {
     if (!isAuthenticated) {
       return NextResponse.json(
@@ -57,12 +80,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Redirect unauthenticated page visits straight to Login (preserving intended route)
   if (!isAuthenticated) {
     const loginUrl = new URL("/auth/login", request.url);
-    if (pathname !== "/") {
-      loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
-    }
+    loginUrl.searchParams.set("callbackUrl", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 

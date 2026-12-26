@@ -48,9 +48,9 @@ export const ACADEMIC_SOURCE_DOCUMENTS: AcademicSourceDoc[] = [
     id: "tb-pharmacology",
     role: "TEXTBOOK",
     subject: "pharmacology",
-    title: "Basic and Clinical Pharmacology",
-    edition: "14th Edition (Bertram G. Katzung)",
-    expectedFilename: "Basic and Clinical Pharmacology 14th Edition (www.myuptodate.com).pdf",
+    title: "Essentials of Medical Pharmacology",
+    edition: "10th Edition (KD Tripathi)",
+    expectedFilename: "KDT 10th edition (1).pdf",
     description:
       "Supporting textbook used to explain Pharmacology IMP topics, mechanisms of action, pharmacokinetics, adverse effects, and clinical applications.",
   },
@@ -58,9 +58,9 @@ export const ACADEMIC_SOURCE_DOCUMENTS: AcademicSourceDoc[] = [
     id: "tb-microbiology",
     role: "TEXTBOOK",
     subject: "microbiology",
-    title: "Ananthanarayan and Paniker's Textbook of Microbiology",
-    edition: "7th Edition",
-    expectedFilename: "Ananthanarayan-and-Panikers-Textbook-of-Microbiology-7th-Edition.pdf",
+    title: "Essentials of Medical Microbiology",
+    edition: "3rd Edition (Apurba S Sastry & Sandhya Bhat)",
+    expectedFilename: "Essentials of Microbiology by Apurba S Sastry.pdf",
     description:
       "Supporting textbook used to expand Microbiology IMP topics with morphology, culture characteristics, lab diagnosis, and prophylaxis. Outdated recommendations are flagged when identified.",
   },
@@ -163,7 +163,7 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
     name: "Pharmacology",
     shortTagline: "Understand drugs, mechanisms of action, therapeutic applications and adverse effects.",
     description:
-      "IMP-first exploration of drug classes, receptor mechanisms, pharmacokinetics, rational prescribing, and clinical drug selection expanded from Katzung 14th Edition.",
+      "IMP-first exploration of drug classes, receptor mechanisms, pharmacokinetics, rational prescribing, and clinical drug selection expanded from KD Tripathi — Essentials of Medical Pharmacology (10th Edition).",
     href: "/pharmacology",
     accentClass: "bg-[var(--color-pharm)]",
     softBgClass: "bg-[var(--color-pharm-soft)]",
@@ -171,8 +171,8 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
     textAccentClass: "text-[var(--color-pharm)]",
     chartColor: "#1d5c8a",
     primaryImpDoc: "Latest Pharmacology IMPs PDF",
-    supportingTextbook: "Bertram G. Katzung — Basic & Clinical Pharmacology",
-    textbookEdition: "14th Edition",
+    supportingTextbook: "KD Tripathi — Essentials of Medical Pharmacology",
+    textbookEdition: "10th Edition",
     units: [
       {
         slug: "general-pharmacology-imps",
@@ -215,6 +215,19 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
         practicalFocus: "Prescription writing & drug interaction scenarios",
       },
       {
+        slug: "respiratory-gi-imps",
+        title: "Autocoids, Respiratory & GI IMPs",
+        description:
+          "Asthma therapy, bronchodilators, autocoids/NSAIDs, anti-ulcer drugs, anti-emetics, and drugs for constipation and diarrhoea.",
+        sourceOrigin: "IMP_CORE",
+        plannedDomains: [
+          "Bronchodilators & Inhaled Corticosteroids",
+          "Histamine, NSAIDs & Migraine Therapy",
+          "Anti-ulcer, Anti-emetic & GI Motility Drugs",
+        ],
+        practicalFocus: "Simulated asthma & peptic ulcer prescriptions",
+      },
+      {
         slug: "cns-pharmacology-imps",
         title: "CNS Pharmacology IMPs",
         description:
@@ -227,19 +240,6 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
           "Parkinsonism & Movement Disorders",
         ],
         practicalFocus: "ADR recognition & therapeutic monitoring",
-      },
-      {
-        slug: "respiratory-gi-imps",
-        title: "Respiratory & Gastrointestinal IMPs",
-        description:
-          "Asthma therapy, bronchodilators, anti-ulcer drugs, anti-emetics, and drugs for constipation and diarrhoea.",
-        sourceOrigin: "IMP_CORE",
-        plannedDomains: [
-          "Bronchodilators & Inhaled Corticosteroids",
-          "Anti-ulcer & Anti-emetic Agents",
-          "GI Motility & Antidiarrhoeal Therapy",
-        ],
-        practicalFocus: "Simulated asthma & peptic ulcer prescriptions",
       },
       {
         slug: "endocrine-pharmacology-imps",
@@ -299,7 +299,7 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
     name: "Microbiology",
     shortTagline: "Explore microorganisms, infections, immunity and laboratory diagnosis.",
     description:
-      "IMP-first study of General Microbiology, Immunology, Systemic Bacteriology, Virology, Mycology, Parasitology, and Clinical Microbiology supported by Ananthanarayan & Paniker 7th Edition.",
+      "IMP-first study of General Microbiology, Immunology, Hospital Infection Control, and Systemic/Clinical Microbiology supported by Apurba S Sastry — Essentials of Medical Microbiology (3rd Edition).",
     href: "/microbiology",
     accentClass: "bg-[var(--color-micro)]",
     softBgClass: "bg-[var(--color-micro-soft)]",
@@ -307,8 +307,8 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
     textAccentClass: "text-[var(--color-micro)]",
     chartColor: "#0f6b6e",
     primaryImpDoc: "Latest Microbiology IMPs PDF",
-    supportingTextbook: "Ananthanarayan & Paniker — Textbook of Microbiology",
-    textbookEdition: "7th Edition",
+    supportingTextbook: "Apurba S Sastry & Sandhya Bhat — Essentials of Medical Microbiology",
+    textbookEdition: "3rd Edition",
     units: [
       {
         slug: "general-microbiology-imps",
@@ -337,6 +337,19 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
           "Hypersensitivity, Autoimmunity & Vaccines",
         ],
         practicalFocus: "ELISA principle simulator & serology interpretation",
+      },
+      {
+        slug: "clinical-microbiology-imps",
+        title: "Systemic & Clinical Microbiology IMPs",
+        description:
+          "Syndrome-based approach to bloodstream/CVS, GI, hepatobiliary, skin/soft tissue, respiratory, CNS, and urogenital infections.",
+        sourceOrigin: "IMP_CORE",
+        plannedDomains: [
+          "Bloodstream/CVS, GI & Hepatobiliary (Paper I)",
+          "Skin/Soft Tissue, Respiratory, CNS & Urogenital (Paper II)",
+          "System-wise Clinical Cases",
+        ],
+        practicalFocus: "Specimen collection & AST interpretation",
       },
       {
         slug: "systemic-bacteriology-imps",
@@ -377,19 +390,6 @@ export const SUBJECTS: Record<SubjectKey, SubjectMetadata> = {
           "Intestinal & Tissue Helminths",
         ],
         practicalFocus: "Microscopic morphology identification drills",
-      },
-      {
-        slug: "clinical-microbiology-imps",
-        title: "Clinical & Applied Microbiology IMPs",
-        description:
-          "Syndrome-based approach to respiratory, GI, UTI, STI, CNS, bloodstream, hepatobiliary, and hospital-acquired infections.",
-        sourceOrigin: "IMP_CORE",
-        plannedDomains: [
-          "Respiratory, CNS & Bloodstream Syndromes",
-          "GI, UTI, STI & Hepatobiliary Infections",
-          "Hospital-Acquired & Emerging Infections",
-        ],
-        practicalFocus: "Specimen collection & AST interpretation",
       },
     ],
     practicalCategories: [
@@ -447,7 +447,7 @@ export const INITIAL_IMP_COVERAGE: ImpCoverageSubjectSummary[] = [
     subject: "pharmacology",
     label: "Pharmacology IMPs",
     primarySourceFile: "LATEST Pharmacology Imps_260831_201328.pdf",
-    supportingTextbook: "Katzung (14th ed.)",
+    supportingTextbook: "KD Tripathi (10th ed.)",
     totalExtracted: 0,
     mappedToTextbooks: 0,
     completedLessons: 0,
@@ -461,7 +461,7 @@ export const INITIAL_IMP_COVERAGE: ImpCoverageSubjectSummary[] = [
     subject: "microbiology",
     label: "Microbiology IMPs",
     primarySourceFile: "LATEST Microbiology Imps_260831_201256.pdf",
-    supportingTextbook: "Ananthanarayan & Paniker (7th ed.)",
+    supportingTextbook: "Apurba S Sastry (3rd ed.)",
     totalExtracted: 0,
     mappedToTextbooks: 0,
     completedLessons: 0,
@@ -553,7 +553,7 @@ export const FAQ_ITEMS = [
   {
     question: "Does MedLearn 2.0 reproduce copyrighted textbook pages?",
     answer:
-      "No. Source textbooks (Ramadas Nayak 4th ed., Katzung 14th ed., and Ananthanarayan & Paniker 7th ed.) are used to create original, structured lessons, diagrams, tables, and questions with traceable references. Page numbers are shown only when verified.",
+      "No. Source textbooks (Ramadas Nayak 4th ed., KD Tripathi 10th ed., and Apurba S Sastry 3rd ed.) are used to create original, structured lessons, diagrams, tables, and questions with traceable references. Page numbers are shown only when verified.",
   },
   {
     question: "Are practice questions labelled as official university PYQs?",

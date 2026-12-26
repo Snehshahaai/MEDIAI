@@ -42,9 +42,13 @@ export interface SubjectTopicSummary {
   slug: string;
   title: string;
   originalImpName: string | null;
+  chapterSlug: string;
   chapterTitle: string;
+  chapterSortOrder: number;
   unitSlug: string;
   unitTitle: string;
+  unitSortOrder: number;
+  topicSortOrder: number;
   sourceOrigin: SourceOrigin;
   impPriorityStars: number | null;
   impPriorityStatus: ImpPriorityStatus;
@@ -202,10 +206,9 @@ export const getImpCoverageSummary = unstable_cache(
 
 function mapManifestSectionToUnitSlug(subjectKey: SubjectKey, sectionLabel: string): string {
   const s = sectionLabel.toLowerCase();
-  const units = SUBJECTS[subjectKey].units;
   if (subjectKey === "pathology") {
     if (s.includes("hemat") || s.includes("blood") || (s.includes("paper 1") && s.includes("case"))) {
-      return units[1].slug;
+      return "haematology-imps";
     }
     if (
       s.includes("systemic") ||
@@ -221,23 +224,27 @@ function mapManifestSectionToUnitSlug(subjectKey: SubjectKey, sectionLabel: stri
       s.includes("cns") ||
       s.includes("eye") ||
       s.includes("breast") ||
-      s.includes("paper 2")
+      s.includes("paper 2") ||
+      s.includes("10 marker") ||
+      s.includes("aetcom")
     ) {
-      return units[2].slug;
+      return "systemic-pathology-imps";
     }
-    return units[0].slug;
+    return "general-pathology-imps";
   }
   if (subjectKey === "pharmacology") {
-    if (s.includes("autonomic") || s.includes("ans") || s.includes("skeletal")) return units[1].slug;
-    if (s.includes("cardiovascular") || s.includes("cvs") || s.includes("diuretic") || s.includes("blood")) return units[2].slug;
-    if (s.includes("cns") || s.includes("central nervous")) return units[3].slug;
-    if (s.includes("respiratory") || s.includes("git") || s.includes("gastro") || s.includes("autocoid")) return units[4].slug;
-    if (s.includes("endocrine")) return units[5].slug;
-    if (s.includes("antimicrobial")) return units[6].slug;
-    return units[0].slug;
+    if (s.includes("autonomic") || s.includes("ans") || s.includes("skeletal")) return "ans-pharmacology-imps";
+    if (s.includes("cardiovascular") || s.includes("cvs") || s.includes("diuretic") || s.includes("blood")) return "cvs-pharmacology-imps";
+    if (s.includes("respiratory") || s.includes("git") || s.includes("gastro") || s.includes("autocoid")) return "respiratory-gi-imps";
+    if (s.includes("cns") || s.includes("central nervous")) return "cns-pharmacology-imps";
+    if (s.includes("endocrine")) return "endocrine-pharmacology-imps";
+    if (s.includes("antimicrobial")) return "antimicrobial-pharmacology-imps";
+    return "general-pharmacology-imps";
   }
-  if (s.includes("immun")) return units[1].slug;
-  if (s.includes("hai") || s.includes("general") || s.includes("practical")) return units[0].slug;
+  if (s.includes("immun")) return "immunology-imps";
+  if (s.includes("hai") || s.includes("general") || s.includes("practical") || s.includes("miscellaneous") || s.includes("annexure") || s.includes("aetcom")) {
+    return "general-microbiology-imps";
+  }
   if (
     s.includes("respiratory") ||
     s.includes("blood") ||
@@ -248,26 +255,31 @@ function mapManifestSectionToUnitSlug(subjectKey: SubjectKey, sectionLabel: stri
     s.includes("cns") ||
     s.includes("skin")
   ) {
-    return units[5].slug;
+    return "clinical-microbiology-imps";
   }
-  return units[0].slug;
+  return "general-microbiology-imps";
 }
 
 function getManifestTopicsForSubject(subjectKey: SubjectKey): SubjectTopicSummary[] {
   const items = readSubjectManifestTopics(subjectKey);
   const units = SUBJECTS[subjectKey].units;
   return items
-    .map((i) => {
+    .map((i, idx) => {
       const unitSlug = mapManifestSectionToUnitSlug(subjectKey, i.sectionLabel);
-      const unitTitle = units.find((u) => u.slug === unitSlug)?.title ?? i.sectionLabel;
+      const unitIndex = units.findIndex((u) => u.slug === unitSlug);
+      const unitTitle = unitIndex >= 0 ? units[unitIndex].title : i.sectionLabel;
       return {
         id: i.id,
         slug: i.slug,
         title: i.title,
         originalImpName: i.originalImpName,
+        chapterSlug: i.sectionLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
         chapterTitle: i.sectionLabel,
+        chapterSortOrder: 1,
         unitSlug,
         unitTitle,
+        unitSortOrder: unitIndex >= 0 ? unitIndex + 1 : 1,
+        topicSortOrder: idx + 1,
         sourceOrigin: "IMP_CORE" as SourceOrigin,
         impPriorityStars: i.starCount,
         impPriorityStatus: i.priorityStatus,
@@ -321,18 +333,21 @@ const fetchSubjectTopicsUncached = async (
         hasPracticals: true,
         hasQuestions: true,
         estimatedMinutes: true,
+        sortOrder: true,
         chapter: {
           select: {
+            slug: true,
             title: true,
+            sortOrder: true,
             unit: {
-              select: { slug: true, title: true },
+              select: { slug: true, title: true, sortOrder: true },
             },
           },
         },
       },
       orderBy: [
-        { reviewStatus: "desc" }, // PUBLISHED lessons bubble first!
-        { sourceOrigin: "asc" },
+        { chapter: { unit: { sortOrder: "asc" } } },
+        { chapter: { sortOrder: "asc" } },
         { impPriorityStars: { sort: "desc", nulls: "last" } },
         { sortOrder: "asc" },
       ],
@@ -345,9 +360,13 @@ const fetchSubjectTopicsUncached = async (
         slug: r.slug,
         title: r.title,
         originalImpName: r.originalImpName,
+        chapterSlug: r.chapter.slug,
         chapterTitle: r.chapter.title,
+        chapterSortOrder: r.chapter.sortOrder,
         unitSlug: r.chapter.unit.slug,
         unitTitle: r.chapter.unit.title,
+        unitSortOrder: r.chapter.unit.sortOrder,
+        topicSortOrder: r.sortOrder,
         sourceOrigin: r.sourceOrigin,
         impPriorityStars: r.impPriorityStars,
         impPriorityStatus: r.impPriorityStatus,
@@ -370,7 +389,7 @@ const fetchSubjectTopicsUncached = async (
 
 export const getSubjectTopics = unstable_cache(
   fetchSubjectTopicsUncached,
-  ["subject-topics-v1"],
+  ["subject-topics-v2"],
   { revalidate: CACHE_TTL_SECS, tags: [ACADEMIC_CACHE_TAG] }
 );
 

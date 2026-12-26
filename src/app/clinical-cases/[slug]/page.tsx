@@ -1,57 +1,53 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, GitBranch } from "lucide-react";
-import { unstable_cache } from "next/cache";
 import { AppShell } from "@/components/layout/app-shell";
 import { CaseWorkflow, type WorkflowStep } from "@/components/clinical-cases/case-workflow";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
-import { ACADEMIC_CACHE_TAG } from "@/services/content-service";
 
-const getCaseBySlug = unstable_cache(
-  async (slug: string) => {
-    if (!isDatabaseConfigured()) return null;
-    try {
-      return await prisma.clinicalCase.findFirst({
-        where: { slug, status: "PUBLISHED" },
-        select: {
-          id: true,
-          slug: true,
-          title: true,
-          systemName: true,
-          difficulty: true,
-          patientProfile: true,
-          chiefComplaints: true,
-          historySummary: true,
-          examinationFindings: true,
-          labInvestigations: true,
-          imagingFindings: true,
-          workflowPrompts: true,
-          expertExplanation: true,
-          primarySubject: { select: { slug: true, name: true } },
-          linkedTopics: {
-            where: { topic: { reviewStatus: "PUBLISHED" } },
-            select: {
-              topic: {
-                select: {
-                  slug: true,
-                  title: true,
-                  chapter: { select: { unit: { select: { subject: { select: { slug: true, name: true } } } } } },
-                },
+export const dynamic = "force-dynamic";
+
+async function getCaseBySlug(slug: string) {
+  if (!isDatabaseConfigured()) return null;
+  try {
+    return await prisma.clinicalCase.findFirst({
+      where: { slug, status: "PUBLISHED" },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        systemName: true,
+        difficulty: true,
+        patientProfile: true,
+        chiefComplaints: true,
+        historySummary: true,
+        examinationFindings: true,
+        labInvestigations: true,
+        imagingFindings: true,
+        workflowPrompts: true,
+        expertExplanation: true,
+        primarySubject: { select: { slug: true, name: true } },
+        linkedTopics: {
+          where: { topic: { reviewStatus: "PUBLISHED" } },
+          select: {
+            topic: {
+              select: {
+                slug: true,
+                title: true,
+                chapter: { select: { unit: { select: { subject: { select: { slug: true, name: true } } } } } },
               },
             },
           },
         },
-      });
-    } catch {
-      return null;
-    }
-  },
-  ["clinical-case-detail-v1"],
-  { revalidate: 300, tags: [ACADEMIC_CACHE_TAG] }
-);
+      },
+    });
+  } catch {
+    return null;
+  }
+}
 
 export default async function ClinicalCaseDetailPage({
   params,

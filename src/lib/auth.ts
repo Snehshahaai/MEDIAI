@@ -14,7 +14,7 @@ const credentialsSchema = z.object({
 // Constant-time decoy hash used when user does not exist (reduces timing oracle)
 const DUMMY_PASSWORD_HASH =
   "$2b$12$C6UzMDM.H6dfI/f/IKcEeO9z0oY5v9C5E7b7f5t4v6e8a9c1d2e3f";
-const ROLE_REFRESH_MS = 5 * 60_000;
+const ROLE_REFRESH_MS = 60 * 60_000; // 1 hour — avoids stalling requests with frequent DB checks
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: {

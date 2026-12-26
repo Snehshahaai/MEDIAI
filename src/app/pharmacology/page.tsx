@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Pharmacology — IMP-First Learning Module",
   description:
-    "General, Autonomic, Cardiovascular, CNS, Endocrine, Respiratory/GI, and Antimicrobial Pharmacology structured around Katzung (14th Edition).",
+    "General, Autonomic, Cardiovascular, Autocoids/RS/GI, CNS, Endocrine, and Antimicrobial Pharmacology structured around KD Tripathi (10th Edition).",
 };
 
 export default async function PharmacologyPage() {

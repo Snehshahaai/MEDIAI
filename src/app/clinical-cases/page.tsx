@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { AlertTriangle } from "lucide-react";
-import { unstable_cache } from "next/cache";
 import { AppShell } from "@/components/layout/app-shell";
 import { CaseLibraryGrid, type CaseCardItem } from "@/components/clinical-cases/case-library-grid";
 import { CrossSubjectShowcase } from "@/components/landing/cross-subject-showcase";
 import { Badge } from "@/components/ui/badge";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
-import { ACADEMIC_CACHE_TAG } from "@/services/content-service";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Clinical Case Study Centre",
@@ -14,40 +14,36 @@ export const metadata: Metadata = {
     "Cross-subject fictional 8-step clinical reasoning cases linking Pathology, Pharmacology, and Microbiology.",
 };
 
-const getPublishedCases = unstable_cache(
-  async (): Promise<CaseCardItem[]> => {
-    if (!isDatabaseConfigured()) return [];
-    try {
-      const rows = await prisma.clinicalCase.findMany({
-        where: { status: "PUBLISHED" },
-        select: {
-          slug: true,
-          title: true,
-          systemName: true,
-          difficulty: true,
-          chiefComplaints: true,
-          primarySubject: { select: { slug: true, name: true } },
-          _count: { select: { linkedTopics: true } },
-        },
-        orderBy: [{ createdAt: "asc" }],
-      });
-      return rows.map((r) => ({
-        slug: r.slug,
-        title: r.title,
-        systemName: r.systemName,
-        difficulty: r.difficulty,
-        subjectSlug: r.primarySubject.slug.toLowerCase() as CaseCardItem["subjectSlug"],
-        subjectName: r.primarySubject.name,
-        chiefComplaints: r.chiefComplaints,
-        linkedTopicCount: r._count.linkedTopics,
-      }));
-    } catch {
-      return [];
-    }
-  },
-  ["published-cases-v1"],
-  { revalidate: 300, tags: [ACADEMIC_CACHE_TAG] }
-);
+async function getPublishedCases(): Promise<CaseCardItem[]> {
+  if (!isDatabaseConfigured()) return [];
+  try {
+    const rows = await prisma.clinicalCase.findMany({
+      where: { status: "PUBLISHED" },
+      select: {
+        slug: true,
+        title: true,
+        systemName: true,
+        difficulty: true,
+        chiefComplaints: true,
+        primarySubject: { select: { slug: true, name: true } },
+        _count: { select: { linkedTopics: true } },
+      },
+      orderBy: [{ createdAt: "asc" }],
+    });
+    return rows.map((r) => ({
+      slug: r.slug,
+      title: r.title,
+      systemName: r.systemName,
+      difficulty: r.difficulty,
+      subjectSlug: r.primarySubject.slug.toLowerCase() as CaseCardItem["subjectSlug"],
+      subjectName: r.primarySubject.name,
+      chiefComplaints: r.chiefComplaints,
+      linkedTopicCount: r._count.linkedTopics,
+    }));
+  } catch {
+    return [];
+  }
+}
 
 export default async function ClinicalCasesPage() {
   const cases = await getPublishedCases();

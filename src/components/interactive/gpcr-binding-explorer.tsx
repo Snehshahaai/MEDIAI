@@ -235,7 +235,7 @@ export function GpcrBindingExplorer() {
                 <Badge variant="pharmacology">{stateInfo.efficacyLabel}</Badge>
               </div>
               <CardDescription className="text-xs">
-                Pharmacodynamic mechanism &amp; Katzung-aligned examples
+                Pharmacodynamic mechanism &amp; KDT-aligned examples
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-xs leading-relaxed">

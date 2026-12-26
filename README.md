@@ -279,6 +279,6 @@ medlearn-2/
 - **Primary IMP Sources:** Pathology, Pharmacology, and Microbiology IMP documents (initially provided by BMC Government Medical College).
 - **Supporting Textbooks:**
   - *Exam Preparatory Manual for Undergraduates — Pathology*, 4th Ed. (Ramadas Nayak & Rakshatha Nayak)
-  - *Basic and Clinical Pharmacology*, 14th Ed. (Bertram G. Katzung)
-  - *Ananthanarayan and Paniker's Textbook of Microbiology*, 7th Ed.
+  - *Essentials of Medical Pharmacology*, 10th Ed. (KD Tripathi)
+  - *Essentials of Medical Microbiology*, 3rd Ed. (Apurba S Sastry & Sandhya Bhat)
 - **Educational Disclaimer:** All clinical cases, virtual practicals, prescription exercises, 3D models, and AI Tutor outputs are **educational simulations** only. They are not real patient records, medical advice, or certification of supervised laboratory competency. Original copyrighted textbooks remain excluded from this repository.

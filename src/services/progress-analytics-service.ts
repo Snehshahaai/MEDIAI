@@ -1,6 +1,40 @@
+import { unstable_cache } from "next/cache";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
+import { ACADEMIC_CACHE_TAG } from "@/services/content-service";
 import { SUBJECT_LIST } from "@/lib/academic-config";
 import type { SubjectKey } from "@/types/academic";
+
+const getSubjectCatalogStats = unstable_cache(
+  async () => {
+    if (!isDatabaseConfigured()) return [];
+    const rows = await prisma.$queryRaw<
+      {
+        slug: string;
+        total_published: bigint;
+        total_est_mins: bigint;
+      }[]
+    >`
+      SELECT
+        s.slug,
+        COUNT(t.id) AS total_published,
+        COALESCE(SUM(t."estimatedMinutes"), 0) AS total_est_mins
+      FROM "Subject" s
+      LEFT JOIN "Unit" u ON u."subjectId" = s.id
+      LEFT JOIN "Chapter" c ON c."unitId" = u.id
+      LEFT JOIN "Topic" t
+        ON t."chapterId" = c.id
+        AND t."reviewStatus" = 'PUBLISHED'
+      GROUP BY s.slug
+    `;
+    return rows.map((r) => ({
+      slug: r.slug.toLowerCase() as SubjectKey,
+      totalPublished: Number(r.total_published),
+      totalEstMins: Number(r.total_est_mins),
+    }));
+  },
+  ["subject-catalog-stats-v1"],
+  { revalidate: 300, tags: [ACADEMIC_CACHE_TAG] }
+);
 
 export interface SubjectForecast {
   subject: SubjectKey;
@@ -136,25 +170,7 @@ export async function getStudentAnalyticsReport(
       where: { id: userId },
       select: { dailyTargetMinutes: true },
     }),
-    prisma.$queryRaw<
-      {
-        slug: string;
-        total_published: bigint;
-        total_est_mins: bigint;
-      }[]
-    >`
-      SELECT
-        s.slug,
-        COUNT(t.id) AS total_published,
-        COALESCE(SUM(t."estimatedMinutes"), 0) AS total_est_mins
-      FROM "Subject" s
-      LEFT JOIN "Unit" u ON u."subjectId" = s.id
-      LEFT JOIN "Chapter" c ON c."unitId" = u.id
-      LEFT JOIN "Topic" t
-        ON t."chapterId" = c.id
-        AND t."reviewStatus" = 'PUBLISHED'
-      GROUP BY s.slug
-    `,
+    getSubjectCatalogStats(),
     prisma.learningProgress.findMany({
       where: { userId, topic: { reviewStatus: "PUBLISHED" } },
       select: {
@@ -296,10 +312,10 @@ export async function getStudentAnalyticsReport(
   // Subject progress & ETA calculation
   const catalogBySlug = new Map(
     subjectCatalogRows.map((row) => [
-      row.slug.toLowerCase() as SubjectKey,
+      row.slug,
       {
-        totalPublished: Number(row.total_published),
-        totalEstMins: Number(row.total_est_mins),
+        totalPublished: row.totalPublished,
+        totalEstMins: row.totalEstMins,
       },
     ])
   );
