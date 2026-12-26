@@ -1,50 +1,46 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, AlertTriangle, Sparkles } from "lucide-react";
-import { unstable_cache } from "next/cache";
 import { AppShell } from "@/components/layout/app-shell";
 import { PracticalStepsChecklist } from "@/components/laboratory/practical-steps-checklist";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
-import { ACADEMIC_CACHE_TAG } from "@/services/content-service";
 
-const getPracticalBySlug = unstable_cache(
-  async (slug: string) => {
-    if (!isDatabaseConfigured()) return null;
-    try {
-      return await prisma.practical.findFirst({
-        where: { slug, status: "PUBLISHED" },
-        select: {
-          slug: true,
-          title: true,
-          objective: true,
-          introduction: true,
-          principle: true,
-          requirements: true,
-          precautions: true,
-          interpretationGuide: true,
-          subject: { select: { name: true, slug: true } },
-          steps: {
-            select: {
-              id: true,
-              stepNumber: true,
-              title: true,
-              instruction: true,
-              observationNote: true,
-            },
-            orderBy: { stepNumber: "asc" },
+export const dynamic = "force-dynamic";
+
+async function getPracticalBySlug(slug: string) {
+  if (!isDatabaseConfigured()) return null;
+  try {
+    return await prisma.practical.findFirst({
+      where: { slug, status: "PUBLISHED" },
+      select: {
+        slug: true,
+        title: true,
+        objective: true,
+        introduction: true,
+        principle: true,
+        requirements: true,
+        precautions: true,
+        interpretationGuide: true,
+        subject: { select: { name: true, slug: true } },
+        steps: {
+          select: {
+            id: true,
+            stepNumber: true,
+            title: true,
+            instruction: true,
+            observationNote: true,
           },
+          orderBy: { stepNumber: "asc" },
         },
-      });
-    } catch {
-      return null;
-    }
-  },
-  ["practical-detail-v1"],
-  { revalidate: 300, tags: [ACADEMIC_CACHE_TAG] }
-);
+      },
+    });
+  } catch {
+    return null;
+  }
+}
 
 export default async function PracticalDetailPage({
   params,
@@ -64,17 +60,35 @@ export default async function PracticalDetailPage({
     ? (practical.requirements as string[])
     : [];
 
-  const simLink = slug.includes("anaemia")
-    ? "/practicals?lab=anaemia"
-    : slug.includes("prescription")
-    ? "/practicals?lab=rx"
-    : slug.includes("ast")
-    ? "/practicals?lab=ast"
-    : slug.includes("pk-dose")
-    ? "/interactive?tool=pk"
-    : slug.includes("staining")
-    ? "/interactive?tool=gram"
-    : "/interactive?tool=cell";
+  const simLink =
+    slug.includes("anaemia") ||
+    slug.includes("rbc-count") ||
+    slug.includes("hemoglobin") ||
+    slug.includes("reticulocyte") ||
+    slug.includes("blood-banking") ||
+    slug.includes("esr")
+      ? "/practicals?lab=anaemia"
+      : slug.includes("prescription") ||
+        slug.includes("adr") ||
+        slug.includes("antimicrobial-stewardship")
+      ? "/practicals?lab=rx"
+      : slug.includes("ast")
+      ? "/practicals?lab=ast"
+      : slug.includes("dose-response")
+      ? "/interactive?tool=drc"
+      : slug.includes("pk-dose") || slug.includes("routes")
+      ? "/interactive?tool=pk"
+      : slug.includes("staining") ||
+        slug.includes("culture") ||
+        slug.includes("biochemical") ||
+        slug.includes("parasitology")
+      ? "/interactive?tool=gram"
+      : slug.includes("hand-hygiene") ||
+        slug.includes("ppe") ||
+        slug.includes("bmw") ||
+        slug.includes("sterilisation")
+      ? "/interactive?tool=bact3d"
+      : "/interactive?tool=cell";
 
   return (
     <AppShell

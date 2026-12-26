@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TopicConceptStudio } from "@/components/learning/topic-concept-studio";
+import { TopicChapterDrawer } from "@/components/learning/topic-chapter-drawer";
 import { TopicActionButtons } from "@/components/learning/topic-action-buttons";
 import { TopicStudyTimer } from "@/components/learning/topic-study-timer";
 import { getInteractiveLinksForTopic } from "@/lib/topic-studio-links";
@@ -61,8 +62,19 @@ export function TopicLessonLayout({
     };
   });
 
+  const siblings = topic.chapter.topics.map((s) => ({
+    slug: s.slug,
+    title: s.title,
+    impPriorityStars: s.impPriorityStars ?? null,
+    reviewStatus: "reviewStatus" in s ? (s.reviewStatus as string) : undefined,
+  }));
+  const currentIdx = siblings.findIndex((s) => s.slug === topic.slug);
+  const prevTopic = currentIdx > 0 ? siblings[currentIdx - 1] : null;
+  const nextTopic = currentIdx >= 0 && currentIdx < siblings.length - 1 ? siblings[currentIdx + 1] : null;
+
   return (
     <AppShell
+      fullWidth
       title={topic.title}
       subtitle={topic.summary ?? `${topic.chapter.unit.title} · ${topic.chapter.title}`}
       breadcrumbs={[
@@ -72,90 +84,53 @@ export function TopicLessonLayout({
         { label: topic.title },
       ]}
     >
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={subject.key}>{subject.name}</Badge>
-          <Badge variant="teal">
-            {topic.sourceOrigin === "IMP_CORE" ? "IMP Core" : "Textbook Extended"}
-          </Badge>
-          {topic.impPriorityStars ? (
-            <Badge variant="warning">
-              <Star className="h-3 w-3 fill-current" />
-              {topic.impPriorityStars} Star Priority
+      <div className="min-h-[calc(100vh-140px)] w-full space-y-6">
+        {/* Compact Full-Width Control Strip */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/90 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={subject.href}>
+              <Button variant="ghost" size="sm" className="gap-1.5 px-2.5">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{subject.name}</span>
+              </Button>
+            </Link>
+            <TopicChapterDrawer
+              subjectHref={subject.href}
+              subjectName={subject.name}
+              unitTitle={topic.chapter.unit.title}
+              chapterTitle={topic.chapter.title}
+              activeSlug={topic.slug}
+              siblings={siblings}
+            />
+            <Badge variant={subject.key}>{topic.chapter.title}</Badge>
+            <Badge variant="teal">
+              {topic.sourceOrigin === "IMP_CORE" ? "IMP Core" : "Textbook Extended"}
             </Badge>
-          ) : (
-            <Badge variant="secondary">{topic.impPriorityStatus.replace(/_/g, " ")}</Badge>
-          )}
-          <Badge variant="outline">
-            <Clock className="h-3 w-3" />
-            {topic.estimatedMinutes} min
-          </Badge>
-          <Badge variant={topic.reviewStatus === "PUBLISHED" ? "success" : "warning"}>
-            {topic.reviewStatus}
-          </Badge>
+            {topic.impPriorityStars ? (
+              <Badge variant="warning">
+                <Star className="h-3 w-3 fill-current" />
+                {topic.impPriorityStars} Star Priority
+              </Badge>
+            ) : (
+              <Badge variant="secondary">{topic.impPriorityStatus.replace(/_/g, " ")}</Badge>
+            )}
+            <Badge variant="outline">
+              <Clock className="h-3 w-3" />
+              {topic.estimatedMinutes} min
+            </Badge>
+            <Badge variant={topic.reviewStatus === "PUBLISHED" ? "success" : "warning"}>
+              {topic.reviewStatus}
+            </Badge>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <TopicStudyTimer key={topic.id} topicId={topic.id} />
+            <TopicActionButtons topicId={topic.id} />
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <TopicStudyTimer key={topic.id} topicId={topic.id} />
-          <TopicActionButtons topicId={topic.id} />
-        </div>
-      </div>
-
-      {/* 3-Column Learning Layout (stacks cleanly on mobile/tablet) */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Rail: Chapter Topic Navigation */}
-        <aside className="lg:col-span-3 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm">{topic.chapter.title}</CardTitle>
-              <p className="text-[11px] text-[var(--color-ink-muted)]">
-                {topic.chapter.unit.title}
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-1 max-h-[60vh] overflow-y-auto">
-              {topic.chapter.topics.map((sibling) => {
-                const active = sibling.slug === topic.slug;
-                return (
-                  <Link
-                    key={sibling.slug}
-                    href={`${subject.href}/${sibling.slug}`}
-                    prefetch={false}
-                    className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                      active
-                        ? "border border-[var(--color-gold-200)] bg-[var(--color-teal-50)] font-semibold text-[var(--color-teal-700)]"
-                        : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-canvas-alt)]"
-                    }`}
-                  >
-                    <span className="truncate">{sibling.title}</span>
-                    <span className="flex items-center gap-1 shrink-0">
-                      {"reviewStatus" in sibling && sibling.reviewStatus === "PUBLISHED" && (
-                        <span
-                          className="h-1.5 w-1.5 rounded-full bg-[var(--color-teal-500)]"
-                          title="Published complete lesson"
-                        />
-                      )}
-                      {sibling.impPriorityStars ? (
-                        <span className="font-mono text-[10px] opacity-80">
-                          {sibling.impPriorityStars}★
-                        </span>
-                      ) : null}
-                    </span>
-                  </Link>
-                );
-              })}
-            </CardContent>
-          </Card>
-
-          <Link href={subject.href} className="block">
-            <Button variant="outline" size="sm" className="w-full justify-start">
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to {subject.name}
-            </Button>
-          </Link>
-        </aside>
-
-        {/* Center Interactive Concept Studio (4 focused tabs instead of static Q&A wall) */}
-        <article className="lg:col-span-6 min-w-0">
+        {/* Full-Width Distraction-Free Reading & Studio Canvas */}
+        <article className="w-full min-w-0">
           <TopicConceptStudio
             topicTitle={topic.title}
             originalImpName={topic.originalImpName}
@@ -169,18 +144,68 @@ export function TopicLessonLayout({
           />
         </article>
 
-        {/* Right Rail: Interactive Companions, Objectives, References & Revision */}
-        <aside className="lg:col-span-3 space-y-4">
-          {interactiveLinks.length > 0 && (
-            <Card className="border-[var(--color-gold-200)] bg-[var(--color-gold-50)]/60">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2 text-[var(--color-ink)]">
-                  <Sparkles className="h-4 w-4 text-[var(--color-gold-600)]" />
-                  Launch Interactive Companion
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {interactiveLinks.map((item) => (
+        {/* Previous / Next Topic Navigation */}
+        {(prevTopic || nextTopic) && (
+          <div className="grid gap-3 pt-2 sm:grid-cols-2">
+            {prevTopic ? (
+              <Link
+                href={`${subject.href}/${prevTopic.slug}`}
+                prefetch={false}
+                className="group flex items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 transition-colors hover:border-[var(--color-teal-500)]/50"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)] transition-transform group-hover:-translate-x-0.5" />
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-ink-muted)]">
+                    Previous Topic
+                  </p>
+                  <p className="truncate text-sm font-semibold text-[var(--color-ink)]">
+                    {prevTopic.title}
+                  </p>
+                </div>
+              </Link>
+            ) : (
+              <div />
+            )}
+            {nextTopic && (
+              <Link
+                href={`${subject.href}/${nextTopic.slug}`}
+                prefetch={false}
+                className="group flex items-center justify-end gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-right transition-colors hover:border-[var(--color-teal-500)]/50"
+              >
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-ink-muted)]">
+                    Next Topic
+                  </p>
+                  <p className="truncate text-sm font-semibold text-[var(--color-ink)]">
+                    {nextTopic.title}
+                  </p>
+                </div>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[var(--color-teal-600)] transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* Full-Width Bottom Reference & Companion Strip */}
+        <section className="grid gap-4 border-t border-[var(--color-border)] pt-6 md:grid-cols-3">
+          {/* Interactive Companions */}
+          <Card className={interactiveLinks.length > 0 ? "border-[var(--color-gold-200)] bg-[var(--color-gold-50)]/40" : ""}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2 text-[var(--color-ink)]">
+                <Sparkles className="h-4 w-4 text-[var(--color-gold-600)]" />
+                Interactive Companions
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {interactiveLinks.length === 0 ? (
+                <Link
+                  href="/interactive"
+                  className="block rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-xs font-semibold text-[var(--color-teal-700)] hover:border-[var(--color-teal-500)]/50"
+                >
+                  Open 3D &amp; Virtual Lab Studio →
+                </Link>
+              ) : (
+                interactiveLinks.map((item) => (
                   <Link
                     key={item.href}
                     href={item.href}
@@ -203,11 +228,12 @@ export function TopicLessonLayout({
                       {item.subtitle}
                     </p>
                   </Link>
-                ))}
-              </CardContent>
-            </Card>
-          )}
+                ))
+              )}
+            </CardContent>
+          </Card>
 
+          {/* Source References */}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
@@ -218,7 +244,7 @@ export function TopicLessonLayout({
             <CardContent className="space-y-3 text-xs">
               {topic.sourceReferences.length === 0 ? (
                 <p className="text-[var(--color-ink-muted)]">
-                  No verified textbook citation linked yet.
+                  Mapped to {subject.supportingTextbook} ({subject.textbookEdition}). Page citation pending verification.
                 </p>
               ) : (
                 topic.sourceReferences.map((ref) => (
@@ -264,26 +290,27 @@ export function TopicLessonLayout({
             </CardContent>
           </Card>
 
+          {/* Linked Study Assets */}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">Linked Study Assets</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-1.5 text-xs text-[var(--color-ink-secondary)]">
-              <div className="flex justify-between">
+            <CardContent className="space-y-2 text-xs text-[var(--color-ink-secondary)]">
+              <div className="flex justify-between rounded-lg bg-[var(--color-canvas)] px-3 py-2">
                 <span>Questions (MCQs + SAQs)</span>
-                <span className="font-mono font-semibold">{topic._count.questions}</span>
+                <span className="font-mono font-semibold text-[var(--color-ink)]">{topic._count.questions}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between rounded-lg bg-[var(--color-canvas)] px-3 py-2">
                 <span>Flashcards</span>
-                <span className="font-mono font-semibold">{topic._count.flashcards}</span>
+                <span className="font-mono font-semibold text-[var(--color-ink)]">{topic._count.flashcards}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between rounded-lg bg-[var(--color-canvas)] px-3 py-2">
                 <span>Practicals</span>
-                <span className="font-mono font-semibold">{topic._count.practicals}</span>
+                <span className="font-mono font-semibold text-[var(--color-ink)]">{topic._count.practicals}</span>
               </div>
             </CardContent>
           </Card>
-        </aside>
+        </section>
       </div>
     </AppShell>
   );

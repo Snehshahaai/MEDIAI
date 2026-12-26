@@ -1,43 +1,50 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FlaskConical, AlertTriangle, ArrowRight, Sparkles } from "lucide-react";
-import { unstable_cache } from "next/cache";
+import { AlertTriangle, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { VirtualLabHub } from "@/components/laboratory/virtual-lab-hub";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  PracticalDirectory,
+  type PracticalListItem,
+} from "@/components/laboratory/practical-directory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { prisma, isDatabaseConfigured } from "@/lib/prisma";
-import { ACADEMIC_CACHE_TAG } from "@/services/content-service";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Virtual Practical Laboratory",
   description:
-    "Interactive MBBS practical simulations: Anaemia & RBC Indices Interpreter, Prescription Writing Simulator, Kirby-Bauer AST Disk Diffusion, plus 12-step practicals.",
+    "Interactive MBBS practical simulations: Anaemia & RBC Indices Interpreter, Prescription Writing Simulator, Kirby-Bauer AST Disk Diffusion, plus all 12-step IMP practicals.",
 };
 
-const getPublishedPracticals = unstable_cache(
-  async () => {
-    if (!isDatabaseConfigured()) return [];
-    try {
-      return await prisma.practical.findMany({
-        where: { status: "PUBLISHED" },
-        select: {
-          slug: true,
-          title: true,
-          objective: true,
-          subject: { select: { name: true, slug: true } },
-          _count: { select: { steps: true } },
-        },
-        orderBy: [{ sortOrder: "asc" }],
-      });
-    } catch {
-      return [];
-    }
-  },
-  ["published-practicals-v1"],
-  { revalidate: 300, tags: [ACADEMIC_CACHE_TAG] }
-);
+async function getPublishedPracticals(): Promise<PracticalListItem[]> {
+  if (!isDatabaseConfigured()) return [];
+  try {
+    const rows = await prisma.practical.findMany({
+      where: { status: "PUBLISHED" },
+      select: {
+        slug: true,
+        title: true,
+        objective: true,
+        subject: { select: { name: true, slug: true } },
+        _count: { select: { steps: true } },
+      },
+      orderBy: [{ subject: { sortOrder: "asc" } }, { sortOrder: "asc" }],
+    });
+    return rows.map((r) => ({
+      slug: r.slug,
+      title: r.title,
+      objective: r.objective,
+      subjectName: r.subject.name,
+      subjectSlug: r.subject.slug as "PATHOLOGY" | "PHARMACOLOGY" | "MICROBIOLOGY",
+      stepCount: r._count.steps,
+    }));
+  } catch {
+    return [];
+  }
+}
 
 export default async function PracticalsPage({
   searchParams,
@@ -81,7 +88,7 @@ export default async function PracticalsPage({
         <VirtualLabHub initialLab={lab} />
       </section>
 
-      {/* 12-Step Practical Guides from Supabase */}
+      {/* Complete 12-Step IMP Practical Directory from Supabase */}
       <section>
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
@@ -89,47 +96,13 @@ export default async function PracticalsPage({
               Structured 12-Step Practical Guides ({practicals.length})
             </h2>
             <p className="text-xs text-[var(--color-ink-muted)]">
-              Complete Objective → Procedure → Observation → Interpretation → Precautions → Viva format.
+              Complete Objective → Procedure → Observation → Interpretation → Precautions → Viva format covering all IMP practicals.
             </p>
           </div>
           <Badge variant="success">Live Supabase</Badge>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {practicals.map((p) => {
-            const subjKey = p.subject.slug.toLowerCase() as
-              | "pathology"
-              | "pharmacology"
-              | "microbiology";
-            return (
-              <Card key={p.slug} className="flex flex-col">
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <Badge variant={subjKey}>{p.subject.name}</Badge>
-                    <span className="font-mono text-[11px] text-[var(--color-ink-muted)]">
-                      {p._count.steps} steps
-                    </span>
-                  </div>
-                  <CardTitle className="text-base">{p.title}</CardTitle>
-                  <CardDescription className="text-xs line-clamp-3">
-                    {p.objective}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="mt-auto pt-0">
-                  <Link href={`/practicals/${p.slug}`} prefetch={false}>
-                    <Button variant="outline" size="sm" className="w-full justify-between">
-                      <span className="inline-flex items-center gap-1.5">
-                        <FlaskConical className="h-3.5 w-3.5 text-[var(--color-teal-700)]" />
-                        Open 12-Step Practical
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
-                  </Link>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <PracticalDirectory practicals={practicals} />
       </section>
     </AppShell>
   );

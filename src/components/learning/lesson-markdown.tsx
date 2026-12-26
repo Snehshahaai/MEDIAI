@@ -12,7 +12,7 @@ function renderInline(text: string): React.ReactNode[] {
     }
     if (tok.startsWith("*") && tok.endsWith("*")) {
       return (
-        <em key={i} className="italic">
+        <em key={i} className="italic text-[var(--color-ink)]/90">
           {tok.slice(1, -1)}
         </em>
       );
@@ -21,7 +21,7 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={i}
-          className="rounded bg-[var(--color-canvas-alt)] px-1 py-0.5 font-mono text-[11px] text-[var(--color-navy-900)] dark:text-slate-100"
+          className="rounded bg-[var(--color-canvas-alt)] px-1.5 py-0.5 font-mono text-[12px] text-[var(--color-navy-900)] dark:text-slate-100"
         >
           {tok.slice(1, -1)}
         </code>
@@ -32,22 +32,50 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 /**
- * Lightweight, safe React renderer for our structured lesson markdown
- * (paragraphs, **bold**, *italic*, bullet/numbered lists, and GFM tables)
+ * Full-width textbook-grade React renderer for structured lesson markdown
+ * (headings, paragraphs, blockquotes, **bold**, *italic*, lists, GFM tables)
  * without dangerouslySetInnerHTML.
  */
 export function LessonMarkdown({ content }: { content: string }) {
   const blocks = content.split(/\n{2,}/);
 
   return (
-    <div className="space-y-3 text-sm leading-relaxed text-[var(--color-ink-secondary)]">
+    <div className="space-y-4 text-[15px] leading-[1.82] text-[var(--color-ink-secondary)]">
       {blocks.map((block, bIdx) => {
         const lines = block.split("\n").map((l) => l.trimEnd());
+        const firstTrimmed = lines[0]?.trim() ?? "";
+
+        // Subheading (### or ##)
+        if (lines.length === 1 && /^#{2,4}\s+/.test(firstTrimmed)) {
+          const text = firstTrimmed.replace(/^#{2,4}\s+/, "");
+          return (
+            <h4
+              key={bIdx}
+              className="pt-2 font-display text-[17px] font-bold tracking-[-0.01em] text-[var(--color-ink)]"
+            >
+              {renderInline(text)}
+            </h4>
+          );
+        }
+
+        // Callout / blockquote
+        if (lines.every((l) => l.trim().startsWith(">"))) {
+          return (
+            <blockquote
+              key={bIdx}
+              className="rounded-xl border-l-4 border-[var(--color-teal-500)] bg-[var(--color-teal-50)]/60 px-4 py-3 text-[14px] leading-relaxed text-[var(--color-ink)]"
+            >
+              {lines.map((l, i) => (
+                <p key={i}>{renderInline(l.replace(/^\s*>\s?/, ""))}</p>
+              ))}
+            </blockquote>
+          );
+        }
 
         // GFM Table block
         if (
           lines.length >= 2 &&
-          lines[0].trim().startsWith("|") &&
+          firstTrimmed.startsWith("|") &&
           /^\|?\s*[-:]+/.test(lines[1].trim())
         ) {
           const parseRow = (row: string) =>
@@ -58,20 +86,23 @@ export function LessonMarkdown({ content }: { content: string }) {
               .map((cell) => cell.trim());
 
           const headers = parseRow(lines[0]);
-          const bodyRows = lines.slice(2).filter((l) => l.trim().startsWith("|")).map(parseRow);
+          const bodyRows = lines
+            .slice(2)
+            .filter((l) => l.trim().startsWith("|"))
+            .map(parseRow);
 
           return (
             <div
               key={bIdx}
-              className="overflow-x-auto rounded-lg border border-[var(--color-border)]"
+              className="overflow-x-auto rounded-xl border border-[var(--color-border)]"
             >
-              <table className="w-full min-w-[480px] text-left text-xs">
+              <table className="w-full min-w-[520px] text-left text-[13.5px]">
                 <thead className="bg-[var(--color-canvas)] text-[var(--color-navy-900)] dark:text-white">
                   <tr>
                     {headers.map((h, i) => (
                       <th
                         key={i}
-                        className="border-b border-[var(--color-border)] px-3 py-2 font-semibold"
+                        className="border-b border-[var(--color-border)] px-4 py-2.5 font-semibold"
                       >
                         {renderInline(h)}
                       </th>
@@ -82,7 +113,7 @@ export function LessonMarkdown({ content }: { content: string }) {
                   {bodyRows.map((row, rIdx) => (
                     <tr key={rIdx} className="hover:bg-[var(--color-canvas)]/50">
                       {row.map((cell, cIdx) => (
-                        <td key={cIdx} className="px-3 py-2 align-top">
+                        <td key={cIdx} className="px-4 py-2.5 align-top leading-relaxed">
                           {renderInline(cell)}
                         </td>
                       ))}
@@ -100,9 +131,9 @@ export function LessonMarkdown({ content }: { content: string }) {
 
         if (isBullet) {
           return (
-            <ul key={bIdx} className="space-y-1.5 pl-4 list-disc marker:text-[var(--color-teal-600)]">
+            <ul key={bIdx} className="space-y-2 pl-5 list-disc marker:text-[var(--color-teal-600)]">
               {lines.map((line, i) => (
-                <li key={i} className={line.startsWith("   ") ? "list-none ml-2 text-xs" : ""}>
+                <li key={i} className={line.startsWith("   ") ? "list-none ml-2 text-[14px]" : ""}>
                   {renderInline(line.replace(/^\s*[-•*]\s+/, ""))}
                 </li>
               ))}
@@ -112,9 +143,12 @@ export function LessonMarkdown({ content }: { content: string }) {
 
         if (isNumbered) {
           return (
-            <ol key={bIdx} className="space-y-1.5 pl-5 list-decimal marker:font-semibold marker:text-[var(--color-teal-700)]">
+            <ol
+              key={bIdx}
+              className="space-y-2 pl-6 list-decimal marker:font-semibold marker:text-[var(--color-teal-700)]"
+            >
               {lines.map((line, i) => (
-                <li key={i} className={line.startsWith("   ") ? "list-none ml-2 text-xs" : ""}>
+                <li key={i} className={line.startsWith("   ") ? "list-none ml-2 text-[14px]" : ""}>
                   {renderInline(line.replace(/^\s*\d+\.\s+/, ""))}
                 </li>
               ))}
@@ -122,14 +156,25 @@ export function LessonMarkdown({ content }: { content: string }) {
           );
         }
 
-        // Mixed paragraph + list lines
+        // Mixed heading / paragraph / list lines
         return (
-          <div key={bIdx} className="space-y-1.5">
+          <div key={bIdx} className="space-y-2">
             {lines.map((line, i) => {
+              const trimmed = line.trim();
+              if (/^#{2,4}\s+/.test(trimmed)) {
+                return (
+                  <h4
+                    key={i}
+                    className="pt-1 font-display text-[16px] font-bold text-[var(--color-ink)]"
+                  >
+                    {renderInline(trimmed.replace(/^#{2,4}\s+/, ""))}
+                  </h4>
+                );
+              }
               if (/^\s*[-•*]\s+/.test(line)) {
                 return (
-                  <p key={i} className="flex items-start gap-2 pl-2">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-teal-600)]" />
+                  <p key={i} className="flex items-start gap-2.5 pl-2">
+                    <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-teal-600)]" />
                     <span>{renderInline(line.replace(/^\s*[-•*]\s+/, ""))}</span>
                   </p>
                 );

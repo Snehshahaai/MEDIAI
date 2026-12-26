@@ -93,9 +93,9 @@ export function TopicConceptStudio({
   const [depth, setDepth] = React.useState<"deep" | "exam">("deep");
   const [openSections, setOpenSections] = React.useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
-    sections.forEach((s, idx) => {
-      // First 2 cards open by default so the page feels scannable, not overwhelming
-      init[s.id] = idx < 2;
+    sections.forEach((s) => {
+      // Expand every section by default for full-width textbook reading
+      init[s.id] = true;
     });
     return init;
   });
@@ -127,6 +127,16 @@ export function TopicConceptStudio({
 
   const toggleSection = (id: string) =>
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const expandAllSections = () => {
+    const next: Record<string, boolean> = {};
+    sections.forEach((s) => {
+      next[s.id] = true;
+    });
+    setOpenSections(next);
+  };
+
+  const collapseAllSections = () => setOpenSections({});
 
   return (
     <div className="space-y-5">
@@ -250,12 +260,28 @@ export function TopicConceptStudio({
             </div>
           )}
 
-          {/* Depth Switcher */}
+          {/* Depth Switcher + Expand/Collapse */}
           {sections.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--color-ink-muted)]">
-                Core Concept Notes ({displayedSections.length})
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--color-ink-muted)]">
+                  Full Lesson Notes ({displayedSections.length} section{displayedSections.length === 1 ? "" : "s"})
+                </span>
+                <button
+                  type="button"
+                  onClick={expandAllSections}
+                  className="text-[11px] font-medium text-[var(--color-teal-700)] hover:underline cursor-pointer"
+                >
+                  Expand all
+                </button>
+                <button
+                  type="button"
+                  onClick={collapseAllSections}
+                  className="text-[11px] font-medium text-[var(--color-ink-muted)] hover:underline cursor-pointer"
+                >
+                  Collapse all
+                </button>
+              </div>
               <div className="flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 text-[11px] font-semibold">
                 <button
                   type="button"
@@ -322,7 +348,7 @@ export function TopicConceptStudio({
                         />
                       </button>
                       {isOpen && (
-                        <CardContent className="border-t border-[var(--color-border)] pt-4">
+                        <CardContent className="border-t border-[var(--color-border)] px-6 py-5 sm:px-8 sm:py-6">
                           <LessonMarkdown content={section.contentMd} />
                           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
                             <span className="text-[11px] text-[var(--color-ink-muted)]">

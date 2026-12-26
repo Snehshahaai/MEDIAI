@@ -73,10 +73,11 @@ interface AppShellProps {
   title: string;
   subtitle?: string;
   breadcrumbs?: { label: string; href?: string }[];
+  fullWidth?: boolean;
   children: React.ReactNode;
 }
 
-export function AppShell({ title, subtitle, breadcrumbs, children }: AppShellProps) {
+export function AppShell({ title, subtitle, breadcrumbs, fullWidth = false, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: session, status } = useSession();
@@ -301,8 +302,8 @@ export function AppShell({ title, subtitle, breadcrumbs, children }: AppShellPro
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-6xl">
+        <main className={cn("flex-1 py-5", fullWidth ? "px-4 sm:px-6 lg:px-8" : "px-4 py-6 sm:px-6 lg:px-8")}>
+          <div className={cn("mx-auto", fullWidth ? "w-full max-w-none" : "max-w-6xl")}>
             {breadcrumbs && breadcrumbs.length > 0 && (
               <nav
                 aria-label="Breadcrumb"
